@@ -83,8 +83,8 @@ export const extendedPhysicsConcepts = [
           { title: 'Weather', body: 'Climate and weather forecasting.' }
         ],
         examples: [
-          { title: 'Reynolds Number', problem: 'Determine if flow is turbulent.', solution: 'Calculate Re = ρvL/μ. If >4000, it is turbulent.' },
-          { title: 'Bernoulli Equation', problem: 'Find fluid speed from pressure drop.', solution: 'Use P1 + 1/2ρv1² = P2 + 1/2ρv2².' }
+          { title: 'Reynolds Number', problem: 'Determine if flow is turbulent.', solution: 'Calculate Re = ρvL/μ. In pipe flow, Re > ~4000 is turbulent (< ~2300 laminar).' },
+          { title: 'Bernoulli Equation', problem: 'Find fluid speed from pressure drop.', solution: 'Use P1 + 1/2ρv1² = P2 + 1/2ρv2² (horizontal flow).' }
         ],
         simulation: 'fluid',
         constants: [
@@ -147,8 +147,8 @@ export const extendedPhysicsConcepts = [
       },
       {
         id: 'nuclear-particle-extended',
-        title: 'Standard Model',
-        subtitle: 'Quarks, leptons, and fundamental forces',
+        title: 'Nuclear & Particle Physics',
+        subtitle: 'Decay, binding energy, and quarks',
         formulas: [
           { name: 'Radioactive Decay', eq: 'N(t) = N₀ e^(-λt)', desc: 'Remaining nuclei over time.' },
           { name: 'Binding Energy', eq: 'BE = (Δm)c²', desc: 'Energy from mass defect.' }
@@ -207,10 +207,10 @@ export const extendedPhysicsConcepts = [
           { title: 'Length Contraction', body: 'Moving objects are shorter along direction of motion.' }
         ],
         applications: [
-          { title: 'Particle Accelerators', body: 'Particles gain relativistic mass.' }
+          { title: 'Particle Accelerators', body: 'Particle energy and momentum grow as γ, requiring relativistic design.' }
         ],
         examples: [
-          { title: 'Twin Paradox', problem: 'One twin travels at 0.8c.', solution: 'Calculate γ=1.66 and apply to proper time.' }
+          { title: 'Twin Paradox', problem: 'One twin travels at 0.8c.', solution: 'Calculate γ = 1/√(1-0.64) ≈ 1.67 and apply to proper time.' }
         ],
         simulation: 'relativity',
         constants: []

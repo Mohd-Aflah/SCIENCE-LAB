@@ -12,6 +12,7 @@ const ChemistryLab = () => {
       homeLabel="Chemistry Home"
       homeIcon="⚗️"
       pageColor="#00ff88"
+      molarMassTool
     />
   )
 }

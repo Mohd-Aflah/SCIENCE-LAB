@@ -1,27 +1,37 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
+import { setupCanvas, canvasStyle, font } from './canvasUtils'
+
+const W = 460
+const H = 210
+
+const MAX_DT = 0.05
+const OMEGA_1 = 1.2 // rad/s for the ground state; E_n ∝ n² so ω_n = n²·ω₁
 
 const QuantumSim = ({ color = '#00d4ff' }) => {
   const canvasRef = useRef(null)
-  const aniRef = useRef(null)
 
   const [n, setN] = useState(1)
   const [running, setRunning] = useState(true)
 
-  const tRef = useRef(0)
+  // Time-dependent phase ω_n·t, kept continuous when n changes
+  const phaseRef = useRef(0)
 
-  const draw = useCallback(() => {
+  const step = (dt) => {
+    phaseRef.current = (phaseRef.current + OMEGA_1 * n * n * dt) % (Math.PI * 2)
+  }
+
+  const render = () => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    const w = canvas.width, h = canvas.height
+    const ctx = setupCanvas(canvas, W, H)
+    const w = W, h = H
 
     ctx.clearRect(0, 0, w, h)
     ctx.fillStyle = 'rgba(0,0,0,0.4)'
     ctx.fillRect(0, 0, w, h)
 
-    if (running) tRef.current += 0.03
-
-    const boxX = 60, boxY = 40, boxW = 340, boxH = 120
+    // Box sized so the energy-level diagram fits inside the 460px canvas
+    const boxX = 50, boxY = 40, boxW = 310, boxH = 120
 
     // Box walls
     ctx.fillStyle = '#1a2332'
@@ -32,79 +42,78 @@ const QuantumSim = ({ color = '#00d4ff' }) => {
 
     // Labels
     ctx.fillStyle = '#94a3b8'
-    ctx.font = '10px Inter'
+    ctx.font = font(10)
     ctx.textAlign = 'center'
     ctx.fillText('0', boxX, boxY + boxH + 15)
     ctx.fillText('L', boxX + boxW, boxY + boxH + 15)
     ctx.fillText('x →', boxX + boxW / 2, boxY + boxH + 15)
 
-    // Wave function ψ_n(x) = sqrt(2/L) * sin(nπx/L)
-    // Probability density |ψ|² = (2/L) * sin²(nπx/L)
+    // ψ_n(x) = √(2/L)·sin(nπx/L),  |ψ|² = (2/L)·sin²(nπx/L)
+    // Both curves share the zero line at mid-height; the √(2/L) normalisation is shown as a
+    // fixed display amplitude so ψ reaches its full height at t = 0 (cos 0 = 1).
     const L = boxW
-    const amplitude = boxH * 0.4
+    const baseY = boxY + boxH / 2
+    const amplitude = boxH * 0.42
+    const k = n * Math.PI / L
 
-    // Draw probability density (filled)
+    // Zero line (shared baseline)
+    ctx.strokeStyle = 'rgba(148,163,184,0.35)'
+    ctx.lineWidth = 1
+    ctx.setLineDash([2, 4])
     ctx.beginPath()
-    ctx.moveTo(boxX, boxY + boxH)
-    for (let px = 0; px <= L; px++) {
-      const x = px / L
-      const psi2 = Math.sin(n * Math.PI * x) ** 2
-      const val = psi2 * amplitude
-      ctx.lineTo(boxX + px, boxY + boxH - val)
-    }
-    ctx.lineTo(boxX + L, boxY + boxH)
-    ctx.closePath()
-    ctx.fillStyle = color + '20'
-    ctx.fill()
+    ctx.moveTo(boxX, baseY)
+    ctx.lineTo(boxX + L, baseY)
+    ctx.stroke()
+    ctx.setLineDash([])
 
-    // Draw wave function (animated oscillation)
-    const phase = tRef.current * 3
+    // Probability density (filled) + dashed outline share one path shape
+    const density = new Path2D()
+    density.moveTo(boxX, baseY)
+    for (let px = 0; px <= L; px++) {
+      density.lineTo(boxX + px, baseY - Math.sin(k * px) ** 2 * amplitude)
+    }
+    ctx.fillStyle = color + '20'
+    const filled = new Path2D(density)
+    filled.lineTo(boxX + L, baseY)
+    filled.closePath()
+    ctx.fill(filled)
+
+    // Real part of Ψ(x,t) = ψ(x)·cos(E_n t/ℏ)
+    const c = Math.cos(phaseRef.current)
     ctx.strokeStyle = color
     ctx.lineWidth = 2
     ctx.beginPath()
     for (let px = 0; px <= L; px++) {
-      const x = px / L
-      const psi = Math.sin(n * Math.PI * x) * Math.cos(phase) * amplitude * 0.8
-      const py = boxY + boxH / 2 - psi
-      if (px === 0) ctx.moveTo(boxX + px, py)
+      const py = baseY - Math.sin(k * px) * c * amplitude
+      if (px === 0) ctx.moveTo(boxX, py)
       else ctx.lineTo(boxX + px, py)
     }
     ctx.stroke()
 
-    // Draw probability density envelope
     ctx.strokeStyle = '#ff6b6b'
     ctx.lineWidth = 1.5
     ctx.setLineDash([4, 4])
-    ctx.beginPath()
-    for (let px = 0; px <= L; px++) {
-      const x = px / L
-      const psi2 = Math.sin(n * Math.PI * x) ** 2
-      const val = psi2 * amplitude
-      if (px === 0) ctx.moveTo(boxX + px, boxY + boxH - val)
-      else ctx.lineTo(boxX + px, boxY + boxH - val)
-    }
-    ctx.stroke()
+    ctx.stroke(density)
     ctx.setLineDash([])
 
     // Node markers
+    ctx.fillStyle = '#ffd93d'
+    ctx.font = font(10)
+    ctx.textAlign = 'center'
     for (let i = 1; i < n; i++) {
       const nodeX = boxX + (i / n) * L
       ctx.beginPath()
-      ctx.arc(nodeX, boxY + boxH / 2, 4, 0, Math.PI * 2)
-      ctx.fillStyle = '#ffd93d'
+      ctx.arc(nodeX, baseY, 3.5, 0, Math.PI * 2)
       ctx.fill()
-      ctx.fillStyle = '#ffd93d'
-      ctx.font = '8px Inter'
-      ctx.textAlign = 'center'
-      ctx.fillText('node', nodeX, boxY + boxH / 2 + 14)
+      ctx.fillText('node', nodeX, boxY + boxH - 4)
     }
 
-    // Energy levels diagram (right side)
-    const elX = boxX + boxW + 40, elW = 40
+    // Energy levels diagram (right side), E_n ∝ n²
+    const elX = boxX + boxW + 25, elW = 35
     ctx.fillStyle = '#e2e8f0'
-    ctx.font = '10px Inter'
+    ctx.font = font(10)
     ctx.textAlign = 'center'
-    ctx.fillText('Energy', elX + elW / 2, boxY - 5)
+    ctx.fillText('Energy (∝ n²)', elX + elW / 2 + 8, boxY - 8)
 
     for (let i = 1; i <= 5; i++) {
       const ey = boxY + boxH - (i * i / 25) * boxH * 0.9
@@ -116,14 +125,14 @@ const QuantumSim = ({ color = '#00d4ff' }) => {
       ctx.lineTo(elX + elW, ey)
       ctx.stroke()
       ctx.fillStyle = isSelected ? color : '#94a3b8'
-      ctx.font = isSelected ? 'bold 9px Inter' : '9px Inter'
+      ctx.font = font(10, isSelected ? 'bold' : '')
       ctx.textAlign = 'left'
       ctx.fillText(`n=${i}`, elX + elW + 5, ey + 3)
     }
 
     // Info
     ctx.fillStyle = '#e2e8f0'
-    ctx.font = '11px Inter'
+    ctx.font = font(11)
     ctx.textAlign = 'left'
     ctx.fillText(`ψₙ(x) = √(2/L) · sin(nπx/L)`, 10, 20)
     ctx.fillText(`E_n = n²π²ℏ²/(2mL²)`, 10, 36)
@@ -133,25 +142,42 @@ const QuantumSim = ({ color = '#00d4ff' }) => {
     ctx.fillStyle = color
     ctx.fillRect(200, boxY + boxH + 27, 8, 8)
     ctx.fillStyle = '#e2e8f0'
-    ctx.font = '9px Inter'
-    ctx.fillText('ψ(x,t)', 212, boxY + boxH + 35)
+    ctx.font = font(10)
+    ctx.fillText('Re ψ(x,t)', 212, boxY + boxH + 35)
     ctx.fillStyle = '#ff6b6b'
-    ctx.fillRect(260, boxY + boxH + 27, 8, 8)
+    ctx.fillRect(272, boxY + boxH + 27, 8, 8)
     ctx.fillStyle = '#e2e8f0'
-    ctx.fillText('|ψ|²', 272, boxY + boxH + 35)
+    ctx.fillText('|ψ|²', 284, boxY + boxH + 35)
+  }
 
-    if (running) aniRef.current = requestAnimationFrame(draw)
-  }, [n, running, color])
+  const stepRef = useRef(step)
+  const renderRef = useRef(render)
+  stepRef.current = step
+  renderRef.current = render
 
-  useEffect(() => { draw() }, [draw])
-  useEffect(() => { if (running) draw() }, [running, draw])
+  useEffect(() => {
+    if (!running) return undefined
+    let raf = 0
+    let last = performance.now()
+    const loop = (now) => {
+      const dt = Math.min(MAX_DT, Math.max(0, (now - last) / 1000))
+      last = now
+      stepRef.current(dt)
+      renderRef.current()
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [running])
+
+  useEffect(() => { if (!running) renderRef.current() })
 
   return (
     <div>
-      <canvas ref={canvasRef} width={460} height={210} style={{ width: '100%', height: 'auto', borderRadius: 8 }} />
+      <canvas ref={canvasRef} style={canvasStyle(W, H)} />
       <div style={{ marginTop: '0.5rem' }}>
         <label style={{ fontSize: '0.72rem', color, display: 'block' }}>Quantum Number n = {n}</label>
-        <input type="range" min={1} max={5} step={1} value={n} onChange={e => setN(+e.target.value)} style={{ width: '100%', accentColor: color }} />
+        <input type="range" min={1} max={5} step={1} value={n} onChange={e => { phaseRef.current = 0; setN(+e.target.value) }} style={{ width: '100%', accentColor: color }} />
       </div>
       <button onClick={() => setRunning(r => !r)}
         style={{ marginTop: '0.5rem', padding: '0.35rem 1rem', borderRadius: 16, cursor: 'pointer', border: 'none', background: color, color: '#050811', fontWeight: 700, fontSize: '0.8rem', width: '100%' }}>

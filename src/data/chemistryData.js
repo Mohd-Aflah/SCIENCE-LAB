@@ -19,13 +19,13 @@ export const chemistryCategories = [
           { name: 'Avogadro', eq: 'N_A = 6.022×10²³ mol⁻¹', desc: 'Particles per mole' },
           { name: 'Molar Concentration', eq: 'c = n/V', desc: 'Moles per liter (mol/L = M)' },
           { name: 'Mass-Mole', eq: 'n = m/M_r', desc: 'n = moles, m = mass (g), Mr = molar mass' },
-          { name: 'Gas Volume (STP)', eq: 'V = n × 22.4 L', desc: '1 mol ideal gas at STP (0°C, 1 atm)' },
+          { name: 'Gas Volume (STP)', eq: 'V = n × 22.4 L', desc: '1 mol ideal gas at 0 °C and 1 atm (at IUPAC STP, 0 °C and 100 kPa, it is 22.7 L)' },
           { name: 'Limiting Reagent', eq: 'Calculate n/stoich coeff for each reactant', desc: 'Smallest ratio = limiting reagent' },
           { name: 'Yield', eq: '% yield = (actual/theoretical) × 100', desc: 'Experimental yield efficiency' },
           { name: 'Dilution', eq: 'c₁V₁ = c₂V₂', desc: 'Conservation of moles on dilution' },
         ],
         concepts: [
-          { title: 'The Mole', body: 'SI unit for amount of substance. 1 mol = 6.022×10²³ particles. Molar mass (g/mol) numerically equals atomic/molecular mass (u). 12 g of ¹²C contains exactly 1 mol of atoms.' },
+          { title: 'The Mole', body: 'SI unit for amount of substance. 1 mol = 6.022×10²³ particles. Molar mass (g/mol) numerically equals atomic/molecular mass (u). 12 g of ¹²C contains 1 mol of atoms (exactly, before the 2019 SI redefinition).' },
           { title: 'Balancing Equations', body: 'Conservation of mass: atoms of each element must balance. Steps: (1) Balance metals. (2) Balance nonmetals. (3) Balance H. (4) Balance O. (5) Verify. Never change subscripts - only coefficients!' },
           { title: 'Empirical vs Molecular Formula', body: 'Empirical: simplest whole-number ratio (CH₂O). Molecular: actual formula (C₆H₁₂O₆). Molecular = n × empirical. n = M_molecular/M_empirical.' },
           { title: 'Oxidation States', body: 'Rules: Elements = 0. Monatomic ions = charge. H = +1 (usually). O = -2 (usually). Sum = charge of species. Used in balancing redox reactions and naming ionic compounds.' },
@@ -100,13 +100,13 @@ export const chemistryCategories = [
         subtitle: 'Atomic radius, ionization energy, electronegativity',
         formulas: [
           { name: 'Atomic Radius Trend', eq: '↓ group: increases (more shells). → period: decreases (Z_eff↑)', desc: '' },
-          { name: 'Ionization Energy', eq: 'IE: ↑ group: decreases. → period: increases', desc: 'Energy to remove electron from gaseous atom' },
-          { name: 'Electron Affinity', eq: 'EA: ↑ group: generally decreases', desc: 'Energy released when atom gains electron' },
-          { name: 'Electronegativity', eq: 'χ: F=4.0 (highest), Cs=0.7 (lowest)', desc: 'Pauling scale: ability to attract electrons in bond' },
+          { name: 'Ionization Energy', eq: 'IE: ↓ group: decreases. → period: increases', desc: 'Energy to remove electron from gaseous atom' },
+          { name: 'Electron Affinity', eq: 'EA: ↓ group: generally decreases', desc: 'Energy released when atom gains electron' },
+          { name: 'Electronegativity', eq: 'χ: F=3.98 (highest), Cs=0.79 / Fr≈0.7 (lowest)', desc: 'Pauling scale: ability to attract electrons in bond' },
           { name: 'Ionic Radius', eq: 'Cations: smaller than atom. Anions: larger', desc: 'Removing e⁻ contracts; adding e⁻ expands' },
         ],
         concepts: [
-          { title: 'Block Organization', body: 's-block (groups 1-2): 1s-7s. p-block (groups 13-18): 2p-6p. d-block (transition metals, groups 3-12): 3d-6d. f-block (lanthanides/actinides): 4f-5f.' },
+          { title: 'Block Organization', body: 's-block (groups 1-2): 1s-7s. p-block (groups 13-18): 2p-7p. d-block (transition metals, groups 3-12): 3d-6d. f-block (lanthanides/actinides): 4f-5f.' },
           { title: 'Metallic Character', body: 'Increases down groups, decreases across periods. Metals: lose electrons easily, conduct heat/electricity, malleable. Metalloids (Si, Ge, As): intermediate properties. Used in semiconductors.' },
           { title: 'Group Properties', body: 'Group 1 (Alkali): highly reactive, 1 valence e⁻. Group 2 (Alkaline earth): 2 valence e⁻. Group 17 (Halogens): highest EA. Group 18 (Noble gases): full shells, very stable, low reactivity.' },
           { title: 'Transition Metals', body: 'Groups 3-12. Partially filled d orbitals → multiple oxidation states, colored compounds, magnetic properties, catalytic activity. Fe: +2,+3. Mn: +2 to +7. Cu: +1,+2.' },
@@ -228,12 +228,12 @@ export const chemistryCategories = [
           { name: 'Zero Order', eq: '[A] = [A]₀ - kt, t½ = [A]₀/2k', desc: 'Rate independent of concentration' },
           { name: 'Arrhenius', eq: 'k = Ae^(-Ea/RT)', desc: 'Rate constant vs temperature' },
           { name: 'Ea from k values', eq: 'ln(k₂/k₁) = -Ea/R(1/T₂ - 1/T₁)', desc: 'Activation energy from two temperatures' },
-          { name: 'Rate-Determining Step', eq: 'rate = k[intermediates]', desc: 'Slowest step determines overall rate' },
+          { name: 'Rate-Determining Step', eq: 'rate = k[reactants of slow step]', desc: 'Slowest step determines overall rate' },
         ],
         concepts: [
           { title: 'Collision Theory', body: 'Reaction requires: (1) Collision. (2) Sufficient energy (Ea). (3) Correct orientation. Rate = Z·f·p where Z=collision frequency, f=fraction with Ea, p=steric factor (geometry).' },
           { title: 'Transition State Theory', body: 'Reaction passes through transition state (activated complex) at energy maximum. ΔG‡ = activation energy. Eyring equation: k = (k_BT/h)·exp(-ΔG‡/RT). Explains temperature dependence.' },
-          { title: 'Catalysis', body: 'Catalyst provides alternative pathway with lower Ea. Homogeneous: same phase. Heterogeneous: different phase (Pt surface, enzymes). Does NOT appear in overall equation. Does NOT change ΔG.' },
+          { title: 'Catalysis', body: 'Catalyst provides alternative pathway with lower Ea. Homogeneous: same phase. Heterogeneous: different phase (e.g. Pt surface). Enzymes: biological catalysts. Does NOT appear in overall equation. Does NOT change ΔG.' },
           { title: 'Enzyme Kinetics', body: 'Michaelis-Menten: v = V_max[S]/(K_m+[S]). K_m = substrate conc for half V_max. V_max = k_cat[E]_total. Inhibition: competitive (raises K_m), noncompetitive (lowers V_max).' },
         ],
         applications: [
@@ -314,7 +314,7 @@ export const chemistryCategories = [
           { name: 'Equilibrium from E°', eq: 'log K = nE°/0.0592', desc: 'Equilibrium constant from standard potential' },
         ],
         concepts: [
-          { title: 'Standard Hydrogen Electrode', body: 'Reference: H⁺(1M) + e⁻ → ½H₂(g), E° = 0.000 V exactly by definition. All SRPs measured relative to SHE. Positive E°_cathode: oxidizes more easily than H₂ (spontaneous vs H₂).' },
+          { title: 'Standard Hydrogen Electrode', body: 'Reference: H⁺(1M) + e⁻ → ½H₂(g), E° = 0.000 V exactly by definition. All SRPs measured relative to SHE. Positive E°: species is reduced more readily than H⁺ (stronger oxidizing agent).' },
           { title: 'Galvanic vs Electrolytic', body: 'Galvanic: spontaneous reaction generates electricity (ΔG<0, E>0). Battery, fuel cell. Electrolytic: electrical energy drives non-spontaneous reaction (ΔG>0, E<0). Electroplating, electrolysis of water.' },
           { title: 'Lithium-Ion Battery', body: 'Cathode: LiCoO₂. Anode: graphite (LiC₆). Electrolyte: LiPF₆ in organic solvent. Li⁺ shuttles between electrodes. E ≈ 3.7V. Energy density: ~200 Wh/kg. Reversible intercalation reaction.' },
           { title: 'Fuel Cells', body: 'H₂ + ½O₂ → H₂O, E° = 1.23V. H₂ oxidized at anode: H₂ → 2H⁺ + 2e⁻. O₂ reduced at cathode: ½O₂ + 2H⁺ + 2e⁻ → H₂O. Efficiency up to 60% (vs ~35% for combustion engine).' },
@@ -355,7 +355,7 @@ export const chemistryCategories = [
         ],
         concepts: [
           { title: 'Major Functional Groups', body: 'Alkane (C-C), Alkene (C=C), Alkyne (C≡C), Alcohol (-OH), Aldehyde (-CHO), Ketone (C=O), Carboxylic acid (-COOH), Ester (-COO-), Amine (-NH₂), Amide (-CONH₂), Ether (-O-), Halide (-X).' },
-          { title: 'SN1 vs SN2', body: 'SN2: backside attack, inversion (Walden inversion), 2° substrate only with good nucleophile. SN1: 3° substrate, carbocation intermediate, racemization possible, polar protic solvent favored.' },
+          { title: 'SN1 vs SN2', body: 'SN2: backside attack, inversion (Walden inversion), methyl/1° substrates favored, 2° only with good nucleophile. SN1: 3° substrate, carbocation intermediate, racemization possible, polar protic solvent favored.' },
           { title: 'Aromatic Chemistry', body: 'Benzene: delocalized π electrons (6e⁻ Hückel: 4n+2 rule). EAS (electrophilic aromatic substitution): nitration, halogenation, sulfonation, Friedel-Crafts. Directing groups: o/p-directors (+M or +I groups).' },
           { title: 'Stereochemistry', body: 'Chirality: non-superimposable mirror images (enantiomers). R/S configuration (CIP rules). Diastereomers: stereocenters, not mirror images. Optical activity: plane-polarized light rotation. Racemic mixture: equal R+S.' },
           { title: 'Named Reactions', body: 'Diels-Alder (diene+dienophile→cyclohexene). Grignard (RMgX+carbonyl). Wittig (ylide+carbonyl→alkene). Aldol (enolate+carbonyl). Robinson annulation. Sharpless epoxidation. Suzuki coupling (Pd-catalyzed).' },
@@ -390,7 +390,7 @@ export const chemistryCategories = [
         formulas: [
           { name: 'ATP Hydrolysis', eq: 'ATP + H₂O → ADP + Pᵢ, ΔG° = -30.5 kJ/mol', desc: 'Universal energy currency' },
           { name: 'Glycolysis Net', eq: 'Glucose → 2 Pyruvate + 2ATP + 2NADH', desc: 'Anaerobic glucose breakdown' },
-          { name: 'Krebs Cycle', eq: 'Acetyl-CoA + 3NAD⁺ + FAD → 3NADH + FADH₂ + 2CO₂', desc: 'Per turn of citric acid cycle' },
+          { name: 'Krebs Cycle', eq: 'Acetyl-CoA + 3NAD⁺ + FAD + GDP → 3NADH + FADH₂ + GTP + 2CO₂', desc: 'Per turn of citric acid cycle' },
           { name: 'OXPHOS', eq: 'NADH → ~2.5 ATP, FADH₂ → ~1.5 ATP', desc: 'Chemiosmosis in mitochondria' },
           { name: 'Isoelectric Point', eq: 'pI = (pKa₁ + pKa₂)/2', desc: 'pH where amino acid has zero net charge' },
           { name: 'Henderson-Hasselbalch', eq: 'pH = pKa + log([A⁻]/[HA])', desc: 'Buffer equation for amino acids' },
@@ -398,7 +398,7 @@ export const chemistryCategories = [
         concepts: [
           { title: 'Amino Acids & Proteins', body: '20 standard amino acids. Peptide bond: -CO-NH- (amide). Primary → Secondary (α-helix, β-sheet, H-bonds) → Tertiary (3D folding, disulfide bridges) → Quaternary (subunit assembly). Denaturation unfolds structure.' },
           { title: 'DNA & RNA', body: 'DNA: deoxyribose, A-T (2H-bonds), G-C (3H-bonds), double helix, antiparallel. RNA: ribose, A-U. Transcription: DNA→mRNA. Translation: mRNA→protein (ribosome, tRNA, codons). Replication: semiconservative.' },
-          { title: 'Cellular Respiration', body: 'Glycolysis (cytoplasm): 2ATP net per glucose. Pyruvate → Acetyl-CoA (mitochondria). Krebs cycle: 8NADH + 2FADH₂ per glucose. OXPHOS: ~28-34 ATP via electron transport chain + ATP synthase (chemiosmosis).' },
+          { title: 'Cellular Respiration', body: 'Glycolysis (cytoplasm): 2ATP net per glucose. Pyruvate → Acetyl-CoA (mitochondria). Krebs cycle: 6NADH + 2FADH₂ + 2GTP per glucose (+2NADH from pyruvate oxidation). OXPHOS: ~28-34 ATP via electron transport chain + ATP synthase (chemiosmosis).' },
           { title: 'Enzymes', body: 'Biological catalysts, protein-based (except ribozymes). Active site: specific binding to substrate (lock and key / induced fit). Cofactors (metal ions), coenzymes (NAD⁺, FAD, CoA). Allosteric regulation - feedback inhibition.' },
         ],
         applications: [
@@ -439,7 +439,7 @@ export const chemistryCategories = [
         concepts: [
           { title: 'UV-Visible Spectroscopy', body: 'Electronic transitions: σ→σ* (VUV), n→σ* (UV), n→π* (near UV), π→π* (UV-visible). Chromophores: C=O (n→π*, ~280nm), benzene (π→π*, ~254nm). Used for concentration, structure, kinetics.' },
           { title: 'IR Spectroscopy', body: 'Molecular vibrations: stretching and bending. Functional group region: 4000-1500 cm⁻¹ (O-H 3200-3600, C=O ~1700, N-H ~3300). Fingerprint region: 500-1500 cm⁻¹. Used for bond identification.' },
-          { title: 'NMR Spectroscopy', body: '¹H NMR: proton environments. Chemical shift: shielding by electron density. Multiplicity: n+1 rule (n adjacent H atoms → n+1 peaks). Coupling constant J (Hz). Integration ∝ number of protons. ¹³C NMR, ²D NMR (COSY, NOESY).' },
+          { title: 'NMR Spectroscopy', body: '¹H NMR: proton environments. Chemical shift: shielding by electron density. Multiplicity: n+1 rule (n adjacent H atoms → n+1 peaks). Coupling constant J (Hz). Integration ∝ number of protons. ¹³C NMR, 2D NMR (COSY, NOESY).' },
           { title: 'Mass Spectrometry', body: 'Ionization (EI, ESI, MALDI) → mass selection → detection. Molecular ion peak M⁺ gives molecular mass. Fragmentation pattern: fingerprint for structure. High-resolution MS: exact formula. Used in metabolomics, proteomics, drug analysis.' },
         ],
         applications: [
@@ -454,7 +454,7 @@ export const chemistryCategories = [
           }
         ],
         simulation: 'spectroscopy',
-        constants: [{ symbol: 'NA', value: '6.022×10²³ mol⁻¹', name: 'Avogadro constant' }],
+        constants: [{ symbol: 'N_A', value: '6.022×10²³ mol⁻¹', name: 'Avogadro constant' }],
       },
     ],
   },
@@ -471,14 +471,14 @@ export const chemistryCategories = [
         subtitle: 'Polymers, nanomaterials, crystals, and band theory',
         formulas: [
           { name: 'Band Gap', eq: 'E_g = hc/λ_threshold', desc: 'Photon energy to excite across band gap' },
-          { name: 'Degree of Polymerization', eq: 'DP = M_n / M₀', desc: 'Average chain length (n₀ = monomer mass)' },
+          { name: 'Degree of Polymerization', eq: 'DP = M_n / M₀', desc: 'Average chain length (M₀ = monomer mass)' },
           { name: 'Bragg\'s Law', eq: 'nλ = 2d sin(θ)', desc: 'X-ray diffraction from crystal planes' },
           { name: 'Hall-Petch', eq: 'σ_y = σ₀ + k/√d', desc: 'Yield strength vs grain size d' },
           { name: 'de Broglie (nano)', eq: 'Confinement E ∝ 1/L²', desc: 'Quantum confinement in nanoparticles' },
         ],
         concepts: [
           { title: 'Band Theory', body: 'Metals: overlapping bands, free e⁻. Insulators: large Eg > 5eV. Semiconductors: Eg = 0.5-3eV (Si: 1.1eV, GaAs: 1.4eV). Doping: n-type (donor, extra e⁻), p-type (acceptor, holes). Used in transistors, LEDs, solar cells.' },
-          { title: 'Nanomaterials', body: 'Quantum dots: size-tunable emission (CdSe: 2-8nm). Carbon nanotubes: metallic or semiconductor (depends on chirality). Graphene: 2D, highest conductivity/strength. Surface area ∝ 1/r - dramatically enhanced reactivity.' },
+          { title: 'Nanomaterials', body: 'Quantum dots: size-tunable emission (CdSe: 2-8nm). Carbon nanotubes: metallic or semiconductor (depends on chirality). Graphene: 2D, highest conductivity/strength. Surface-to-volume ratio ∝ 1/r - dramatically enhanced reactivity.' },
           { title: 'Polymers', body: 'Addition polymerization: vinyl monomers (PE, PP, PVC, PTFE). Condensation: elimination of small molecule (nylon, polyester, polycarbonate, DNA!). Tacticity: isotactic/syndiotactic/atactic - affects crystallinity.' },
           { title: 'Crystal Structures', body: 'Simple cubic (52% packing). FCC/CCP (74%, Cu, Al, Au). BCC (68%, Fe, W). HCP (74%, Mg, Ti). Unit cells contain fraction of atoms at corners, edges, faces. X-ray diffraction (Bragg) reveals structure.' },
         ],
@@ -550,7 +550,7 @@ export const chemistryConstants = [
   { symbol: 'c', value: '2.998×10⁸ m/s', name: 'Speed of light' },
   { symbol: 'Kw', value: '1.0×10⁻¹⁴', name: 'Water autoionization constant (25°C)' },
   { symbol: 'e', value: '1.602×10⁻¹⁹ C', name: 'Elementary charge' },
-  { symbol: 'STP', value: '0°C, 101.325 kPa', name: 'Standard temperature and pressure' },
+  { symbol: 'STP', value: '0 °C, 100 kPa', name: 'Standard temperature and pressure (IUPAC; older texts use 1 atm = 101.325 kPa)' },
   { symbol: 'SATP', value: '25°C, 100 kPa', name: 'Standard ambient temp & pressure' },
   { symbol: '1 atm', value: '101325 Pa = 760 mmHg', name: 'Atmospheric pressure' },
   { symbol: '1 cal', value: '4.184 J', name: 'Calorie (thermochemical)' },

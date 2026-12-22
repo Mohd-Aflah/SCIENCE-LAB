@@ -12,7 +12,6 @@ export default defineConfig({
       output: {
         manualChunks: {
           vendor: ['react', 'react-dom', 'react-router-dom'],
-          three: ['three', '@react-three/fiber', '@react-three/drei', '@react-three/cannon'],
           animation: ['framer-motion'],
           physics: ['matter-js']
         }

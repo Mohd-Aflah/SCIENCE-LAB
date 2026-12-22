@@ -1,53 +1,72 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
+import { setupCanvas, canvasStyle, font } from './canvasUtils'
 
-// Doppler effect + wave acoustics
+const W = 460
+const H = 220
+
+const MAX_DT = 0.05
+const V_SOUND = 343        // m/s
+const WAVE_PX_S = 100      // on-screen wave speed (represents V_SOUND)
+const MACH_PER_STEP = 1 / 11 // slider 0…10 → Mach 0…0.91 (always subsonic)
+const MAX_RADIUS = 300
+const OMEGA_1 = 3          // rad/s, fundamental of the standing-wave panel
+
 const WavesSim = ({ color = '#1abc9c' }) => {
   const canvasRef = useRef(null)
-  const aniRef = useRef(null)
   const [sourceSpeed, setSourceSpeed] = useState(0)
   const [frequency, setFrequency] = useState(3)
   const [running, setRunning] = useState(true)
   const tRef = useRef(0)
   const wavesRef = useRef([])
+  const nextEmitRef = useRef(0)
   const srcXRef = useRef(80)
   const srcDirRef = useRef(1)
 
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    const w = canvas.width, h = canvas.height
+  const mach = sourceSpeed * MACH_PER_STEP
+  const vSrc = mach * V_SOUND // m/s
 
-    ctx.fillStyle = 'rgba(0,0,0,0.3)'
-    ctx.fillRect(0, 0, w, h)
+  const step = (dt, w) => {
+    tRef.current += dt
+    const t = tRef.current
 
-    if (running) {
-      tRef.current += 0.025
+    // Move source (bounces between the observers)
+    srcXRef.current += mach * WAVE_PX_S * srcDirRef.current * dt
+    if (srcXRef.current > w - 40) { srcXRef.current = w - 40; srcDirRef.current = -1 }
+    if (srcXRef.current < 40) { srcXRef.current = 40; srcDirRef.current = 1 }
 
-      // Move source
-      srcXRef.current += sourceSpeed * srcDirRef.current * 0.5
-      if (srcXRef.current > w - 40) srcDirRef.current = -1
-      if (srcXRef.current < 40) srcDirRef.current = 1
-
-      // Emit wave every cycle
-      const emitInterval = 1 / frequency
-      if (tRef.current % emitInterval < 0.025) {
-        wavesRef.current.push({ x: srcXRef.current, y: h / 2, r: 0, born: tRef.current })
-      }
-
-      // Grow waves
-      wavesRef.current.forEach(w2 => { w2.r += 1.2 })
-      wavesRef.current = wavesRef.current.filter(w2 => w2.r < 300)
+    // Emit one wavefront per period 1/f
+    if (t >= nextEmitRef.current) {
+      wavesRef.current.push({ x: srcXRef.current, born: t })
+      const next = nextEmitRef.current + 1 / frequency
+      nextEmitRef.current = next < t ? t + 1 / frequency : next // skip backlog after a stall
     }
 
-    // Draw wave circles
+    // Drop wavefronts that have left the view
+    const maxAge = MAX_RADIUS / WAVE_PX_S
+    if (wavesRef.current.length && t - wavesRef.current[0].born > maxAge) {
+      wavesRef.current = wavesRef.current.filter(wv => t - wv.born <= maxAge)
+    }
+  }
+
+  const render = (fade) => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = setupCanvas(canvas, W, H)
+    const w = W, h = H
+    const t = tRef.current
+
+    ctx.fillStyle = `rgba(0,0,0,${fade})`
+    ctx.fillRect(0, 0, w, h)
+
+    // Wavefronts: radius grows at the speed of sound from where each was emitted
+    ctx.lineWidth = 1.5
     wavesRef.current.forEach(wv => {
-      const age = (tRef.current - wv.born) / 3
-      const alpha = Math.max(0, 0.6 - age * 0.4)
+      const r = (t - wv.born) * WAVE_PX_S
+      const alpha = Math.max(0, 0.6 - r / 360)
+      if (alpha <= 0) return
       ctx.beginPath()
-      ctx.arc(wv.x, wv.y, wv.r, 0, Math.PI * 2)
+      ctx.arc(wv.x, h / 2, r, 0, Math.PI * 2)
       ctx.strokeStyle = `rgba(26, 188, 156, ${alpha})`
-      ctx.lineWidth = 1.5
       ctx.stroke()
     })
 
@@ -63,39 +82,39 @@ const WavesSim = ({ color = '#1abc9c' }) => {
 
     // Velocity arrow
     if (sourceSpeed > 0) {
-      const arrowDir = srcDirRef.current
       ctx.strokeStyle = '#ff6b6b'
       ctx.lineWidth = 2
       ctx.beginPath()
       ctx.moveTo(srcX, h / 2)
-      ctx.lineTo(srcX + arrowDir * sourceSpeed * 5, h / 2)
+      ctx.lineTo(srcX + srcDirRef.current * (12 + sourceSpeed * 4), h / 2)
       ctx.stroke()
     }
 
     // Observer A (left) and B (right)
     const obsAX = 30, obsBX = w - 30
     ctx.fillStyle = '#00d4ff'
-    ctx.font = 'bold 11px Inter'
+    ctx.font = font(11, 'bold')
     ctx.textAlign = 'center'
     ctx.fillText('👂', obsAX, h / 2 + 4)
     ctx.fillText('👂', obsBX, h / 2 + 4)
+    ctx.font = font(10)
+    ctx.fillText('A', obsAX, h / 2 + 20)
+    ctx.fillText('B', obsBX, h / 2 + 20)
 
-    // Doppler calculation
-    const vs = 343 // speed of sound
-    const vSrc = sourceSpeed * 2
-    const fObsA = frequency * (vs + 0) / (vs - vSrc * srcDirRef.current) // approaching
-    const fObsB = frequency * (vs + 0) / (vs + vSrc * srcDirRef.current) // receding
+    // Doppler shift for a moving source, stationary observers: f' = f·v/(v ∓ v_s)
+    const dir = srcDirRef.current            // +1 → moving toward B, away from A
+    const fObsA = frequency * V_SOUND / (V_SOUND + vSrc * dir)
+    const fObsB = frequency * V_SOUND / (V_SOUND - vSrc * dir)
 
-    // Standing wave panel at bottom
+    // Standing wave panel: y = A·sin(nπx/L)·cos(ωₙt), ωₙ = n·ω₁
     const standY = h - 55, standH = 30
     ctx.fillStyle = '#1e293b'
     ctx.fillRect(0, standY - 5, w, standH + 15)
-
-    // Draw standing wave
+    const n = frequency
+    const c = Math.cos(n * OMEGA_1 * t)
     ctx.beginPath()
-    for (let x = 0; x < w; x++) {
-      const phase = (x / w) * Math.PI * 4 * frequency
-      const y = standY + standH / 2 + Math.sin(phase + tRef.current * 3) * Math.sin(phase) * 12
+    for (let x = 0; x <= w; x++) {
+      const y = standY + standH / 2 + Math.sin(n * Math.PI * x / w) * c * 12
       if (x === 0) ctx.moveTo(x, y)
       else ctx.lineTo(x, y)
     }
@@ -103,36 +122,62 @@ const WavesSim = ({ color = '#1abc9c' }) => {
     ctx.lineWidth = 2
     ctx.stroke()
     ctx.fillStyle = '#94a3b8'
-    ctx.font = '8px Inter'
+    ctx.font = font(10)
     ctx.textAlign = 'center'
-    ctx.fillText(`Standing Wave - ${frequency} harmonics`, w / 2, h - 5)
+    ctx.fillText(`Standing wave on a string fixed at both ends: harmonic n = ${n} (${n} antinode${n > 1 ? 's' : ''}, ${n + 1} nodes)`, w / 2, h - 4)
 
-    // Info
+    // Info (dark backing keeps it readable over the wavefronts)
+    ctx.fillStyle = 'rgba(2,5,16,0.85)'
+    ctx.fillRect(4, 6, 290, vSrc > 0 ? 52 : 20)
     ctx.fillStyle = '#e2e8f0'
-    ctx.font = '11px Inter'
+    ctx.font = font(11)
     ctx.textAlign = 'left'
-    ctx.fillText(`f₀ = ${frequency} Hz, v_src = ${(vSrc).toFixed(0)} m/s`, 10, 20)
+    ctx.fillText(`f₀ = ${frequency} Hz, v_src = ${vSrc.toFixed(0)} m/s (Mach ${mach.toFixed(2)}), v = ${V_SOUND} m/s`, 10, 20)
     if (vSrc > 0) {
-      ctx.fillStyle = '#ff6b6b'
-      ctx.fillText(`f_A (approach) = ${fObsA.toFixed(1)} Hz`, 10, 36)
-      ctx.fillStyle = '#00d4ff'
-      ctx.fillText(`f_B (recede) = ${fObsB.toFixed(1)} Hz`, 10, 52)
+      ctx.fillStyle = dir < 0 ? '#ff6b6b' : '#00d4ff'
+      ctx.fillText(`f_A = ${fObsA.toFixed(2)} Hz (${dir < 0 ? 'approaching' : 'receding'})`, 10, 36)
+      ctx.fillStyle = dir > 0 ? '#ff6b6b' : '#00d4ff'
+      ctx.fillText(`f_B = ${fObsB.toFixed(2)} Hz (${dir > 0 ? 'approaching' : 'receding'})`, 10, 52)
     }
+  }
 
-    if (running) aniRef.current = requestAnimationFrame(draw)
-  }, [sourceSpeed, frequency, running, color])
+  const stepRef = useRef(step)
+  const renderRef = useRef(render)
+  stepRef.current = step
+  renderRef.current = render
 
-  useEffect(() => { draw() }, [draw])
-  useEffect(() => { if (running) draw() }, [running, draw])
+  // Restart the pattern when parameters change (does not depend on running)
+  useEffect(() => {
+    wavesRef.current = []
+    srcXRef.current = 80
+    srcDirRef.current = 1
+    nextEmitRef.current = tRef.current
+  }, [sourceSpeed, frequency])
 
-  useEffect(() => { wavesRef.current = []; srcXRef.current = 80 }, [sourceSpeed, frequency])
+  useEffect(() => {
+    if (!running) return undefined
+    let raf = 0
+    let last = performance.now()
+    const loop = (now) => {
+      const dt = Math.min(MAX_DT, Math.max(0, (now - last) / 1000))
+      last = now
+      stepRef.current(dt, W)
+      // Trail fade of 0.3 per 60 Hz frame, independent of refresh rate
+      renderRef.current(1 - Math.pow(0.7, dt * 60))
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [running])
+
+  useEffect(() => { if (!running) renderRef.current(1) })
 
   return (
     <div>
-      <canvas ref={canvasRef} width={460} height={220} style={{ width: '100%', height: 'auto', borderRadius: 8, background: '#020510' }} />
+      <canvas ref={canvasRef} style={canvasStyle(W, H, { background: '#020510' })} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.5rem' }}>
         <div>
-          <label style={{ fontSize: '0.72rem', color, display: 'block' }}>Source Speed: {sourceSpeed}</label>
+          <label style={{ fontSize: '0.72rem', color, display: 'block' }}>Source Speed: {sourceSpeed} ({vSrc.toFixed(0)} m/s)</label>
           <input type="range" min={0} max={10} step={1} value={sourceSpeed} onChange={e => setSourceSpeed(+e.target.value)} style={{ width: '100%', accentColor: color }} />
         </div>
         <div>

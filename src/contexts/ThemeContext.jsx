@@ -1,6 +1,33 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
-const ThemeContext = createContext()
+const ThemeContext = createContext(null)
+
+const THEMES = ['light', 'dark', 'system']
+const CONTRASTS = ['normal', 'high']
+const THEME_KEY = 'sciencelab:theme'
+const CONTRAST_KEY = 'sciencelab:contrast'
+const DARK_QUERY = '(prefers-color-scheme: dark)'
+
+// localStorage throws in some privacy modes / sandboxed iframes
+const readStorage = (key, allowed, fallback) => {
+  try {
+    const value = localStorage.getItem(key)
+    return allowed.includes(value) ? value : fallback
+  } catch {
+    return fallback
+  }
+}
+
+const writeStorage = (key, value) => {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* storage unavailable: preference just won't persist */
+  }
+}
+
+const systemPrefersDark = () =>
+  typeof window !== 'undefined' && window.matchMedia?.(DARK_QUERY).matches
 
 export const useTheme = () => {
   const context = useContext(ThemeContext)
@@ -11,90 +38,70 @@ export const useTheme = () => {
 }
 
 export const ThemeProvider = ({ children }) => {
-  const [theme, setTheme] = useState('system')
-  const [contrast, setContrast] = useState('normal')
+  // Lazy initialisers read storage synchronously so there is no flash of the wrong theme
+  const [theme, setThemeState] = useState(() => readStorage(THEME_KEY, THEMES, 'system'))
+  const [contrast, setContrast] = useState(() => readStorage(CONTRAST_KEY, CONTRASTS, 'normal'))
+  const [systemDark, setSystemDark] = useState(systemPrefersDark)
 
-  // Get effective theme based on system preference
-  const getEffectiveTheme = () => {
-    if (theme === 'system') {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-    }
-    return theme
-  }
-
-  // Initialize theme from localStorage or system preference
+  // Track OS theme changes so `effectiveTheme` stays correct for consumers
   useEffect(() => {
-    const savedTheme = localStorage.getItem('sciencelab:theme')
-    const savedContrast = localStorage.getItem('sciencelab:contrast')
-    
-    if (savedTheme && ['light', 'dark', 'system'].includes(savedTheme)) {
-      setTheme(savedTheme)
-    } else {
-      // Default to system preference
-      setTheme('system')
-    }
-
-    if (savedContrast && ['normal', 'high'].includes(savedContrast)) {
-      setContrast(savedContrast)
-    }
+    const mq = window.matchMedia?.(DARK_QUERY)
+    if (!mq) return
+    const onChange = (e) => setSystemDark(e.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
   }, [])
 
-  // Apply theme to document
-  useEffect(() => {
-    const effectiveTheme = getEffectiveTheme()
-    document.documentElement.setAttribute('data-theme', effectiveTheme)
-    document.documentElement.setAttribute('data-contrast', contrast)
-    
-    // Update meta theme-color for mobile browsers
-    const metaThemeColor = document.querySelector('meta[name="theme-color"]')
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', effectiveTheme === 'dark' ? '#0f172a' : '#ffffff')
-    }
-  }, [theme, contrast])
+  const effectiveTheme = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
 
-  // Listen for system theme changes
   useEffect(() => {
-    if (theme === 'system') {
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-      const handleChange = () => {
-        const effectiveTheme = getEffectiveTheme()
-        document.documentElement.setAttribute('data-theme', effectiveTheme)
+    const root = document.documentElement
+    root.setAttribute('data-theme', effectiveTheme)
+    root.setAttribute('data-contrast', contrast)
+    root.style.colorScheme = effectiveTheme
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', effectiveTheme === 'dark' ? '#081113' : '#f8fafc')
+  }, [effectiveTheme, contrast])
+
+  const setTheme = useCallback((next) => {
+    if (!THEMES.includes(next)) return
+    setThemeState(next)
+    writeStorage(THEME_KEY, next)
+  }, [])
+
+  const toggleTheme = useCallback(() => {
+    setThemeState((current) => {
+      const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length]
+      writeStorage(THEME_KEY, next)
+      return next
+    })
+  }, [])
+
+  const toggleContrast = useCallback(() => {
+    setContrast((current) => {
+      const next = current === 'normal' ? 'high' : 'normal'
+      writeStorage(CONTRAST_KEY, next)
+      return next
+    })
+  }, [])
+
+  // Alt+T cycles the theme from anywhere
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyT' || e.key.toLowerCase() === 't')) {
+        e.preventDefault()
+        toggleTheme()
       }
-      
-      mediaQuery.addEventListener('change', handleChange)
-      return () => mediaQuery.removeEventListener('change', handleChange)
     }
-  }, [theme])
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [toggleTheme])
 
-  const toggleTheme = () => {
-    const themes = ['light', 'dark', 'system']
-    const currentIndex = themes.indexOf(theme)
-    const nextTheme = themes[(currentIndex + 1) % themes.length]
-    setTheme(nextTheme)
-    localStorage.setItem('sciencelab:theme', nextTheme)
-  }
-
-  const toggleContrast = () => {
-    const newContrast = contrast === 'normal' ? 'high' : 'normal'
-    setContrast(newContrast)
-    localStorage.setItem('sciencelab:contrast', newContrast)
-  }
-
-  const value = {
-    theme,
-    contrast,
-    effectiveTheme: getEffectiveTheme(),
-    setTheme: (newTheme) => {
-      setTheme(newTheme)
-      localStorage.setItem('sciencelab:theme', newTheme)
-    },
-    toggleTheme,
-    toggleContrast
-  }
-
-  return (
-    <ThemeContext.Provider value={value}>
-      {children}
-    </ThemeContext.Provider>
+  const value = useMemo(
+    () => ({ theme, contrast, effectiveTheme, setTheme, toggleTheme, toggleContrast }),
+    [theme, contrast, effectiveTheme, setTheme, toggleTheme, toggleContrast]
   )
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }

@@ -1,112 +1,138 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
+import { setupCanvas, canvasStyle, font, pointerToCanvas } from './canvasUtils'
+
+const W = 460
+const H = 280
+
+// H-R Diagram data (temperatures in K, luminosities in L☉)
+const STARS = [
+  // Main sequence
+  { name: 'Sun', temp: 5778, lum: 1, type: 'MS', color: '#ffd93d', size: 5 },
+  { name: 'Sirius A', temp: 9940, lum: 25, type: 'MS', color: '#aad4ff', size: 5 },
+  { name: 'Vega', temp: 9600, lum: 40, type: 'MS', color: '#c0e0ff', size: 5 },
+  { name: 'Proxima Cen', temp: 3042, lum: 0.0017, type: 'MS', color: '#ff6b6b', size: 3 },
+  { name: 'Alpha Cen A', temp: 5790, lum: 1.5, type: 'MS', color: '#ffe066', size: 5 },
+  // Supergiants
+  { name: 'Rigel', temp: 12100, lum: 120000, type: 'SG', color: '#aaddff', size: 8 },
+  { name: 'Betelgeuse', temp: 3500, lum: 126000, type: 'SG', color: '#ff4444', size: 10 },
+  { name: 'Antares', temp: 3400, lum: 75000, type: 'SG', color: '#ff3333', size: 9 },
+  // Giants
+  { name: 'Arcturus', temp: 4286, lum: 170, type: 'RG', color: '#ff9944', size: 7 },
+  { name: 'Aldebaran', temp: 3910, lum: 518, type: 'RG', color: '#ff7733', size: 7 },
+  { name: 'Pollux', temp: 4666, lum: 32, type: 'RG', color: '#ffaa55', size: 6 },
+  // White dwarfs
+  { name: 'Sirius B', temp: 25200, lum: 0.026, type: 'WD', color: '#eeeeff', size: 3 },
+  { name: 'Procyon B', temp: 7740, lum: 0.00049, type: 'WD', color: '#ddddff', size: 3 },
+]
+
+// Axis ranges (log scales). Luminosity spans 10⁻⁴…10⁶ L☉ so every star fits.
+const T_MIN = 2500, T_MAX = 35000
+const LOG_T_MIN = Math.log10(T_MIN), LOG_T_SPAN = Math.log10(T_MAX) - LOG_T_MIN
+const LOG_L_MIN = -4, LOG_L_SPAN = 10
+
+const PAD_L = 55, PAD_T = 25, PAD_R = 25, PAD_B = 45
+
+const layout = (w, h) => ({ gx: PAD_L, gy: PAD_T, gw: w - PAD_L - PAD_R, gh: h - PAD_T - PAD_B })
+
+// Temperature DEcreases left → right on an H-R diagram
+const xOfT = (g, T) => g.gx + (1 - (Math.log10(T) - LOG_T_MIN) / LOG_T_SPAN) * g.gw
+const yOfL = (g, L) => g.gy + g.gh - ((Math.log10(L) - LOG_L_MIN) / LOG_L_SPAN) * g.gh
+
+// Approximate main-sequence ridge (T, L)
+const MS_RIDGE = [[33000, 8e4], [20000, 5e3], [10000, 40], [7000, 5], [5800, 1], [4500, 0.2], [3500, 0.02], [2700, 5e-4]]
+
+const LUM_TICKS = [[1e-4, '10⁻⁴'], [1e-2, '10⁻²'], [1, '1'], [1e2, '10²'], [1e4, '10⁴'], [1e6, '10⁶']]
+const TEMP_TICKS = [30000, 10000, 7000, 5000, 3000]
 
 const StarsSim = ({ color = '#ff8c42' }) => {
   const canvasRef = useRef(null)
   const [hovered, setHovered] = useState(null)
 
-  // H-R Diagram data (simplified)
-  const stars = [
-    // Main sequence
-    { name: 'Sun', temp: 5778, lum: 1, type: 'MS', color: '#ffd93d', size: 5 },
-    { name: 'Sirius A', temp: 9940, lum: 25, type: 'MS', color: '#aad4ff', size: 5 },
-    { name: 'Vega', temp: 9600, lum: 40, type: 'MS', color: '#c0e0ff', size: 5 },
-    { name: 'Proxima Cen', temp: 3042, lum: 0.0017, type: 'MS', color: '#ff6b6b', size: 3 },
-    { name: 'Alpha Cen A', temp: 5790, lum: 1.5, type: 'MS', color: '#ffe066', size: 5 },
-    { name: 'Rigel', temp: 12100, lum: 120000, type: 'SG', color: '#aaddff', size: 8 },
-    { name: 'Betelgeuse', temp: 3500, lum: 126000, type: 'SG', color: '#ff4444', size: 10 },
-    { name: 'Antares', temp: 3400, lum: 75000, type: 'SG', color: '#ff3333', size: 9 },
-    // Red giants
-    { name: 'Arcturus', temp: 4286, lum: 170, type: 'RG', color: '#ff9944', size: 7 },
-    { name: 'Aldebaran', temp: 3910, lum: 518, type: 'RG', color: '#ff7733', size: 7 },
-    { name: 'Pollux', temp: 4666, lum: 32, type: 'RG', color: '#ffaa55', size: 6 },
-    // White dwarfs
-    { name: 'Sirius B', temp: 25200, lum: 0.026, type: 'WD', color: '#eeeeff', size: 3 },
-    { name: 'Procyon B', temp: 7740, lum: 0.00049, type: 'WD', color: '#ddddff', size: 3 },
-  ]
-
-  const draw = useCallback(() => {
+  useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    const w = canvas.width, h = canvas.height
+    const ctx = setupCanvas(canvas, W, H)
+    const w = W, h = H
+    const g = layout(w, h)
 
     ctx.clearRect(0, 0, w, h)
     ctx.fillStyle = 'rgba(0,0,0,0.5)'
     ctx.fillRect(0, 0, w, h)
 
-    const graphX = 55, graphY = 25, graphW = w - 80, graphH = h - 70
-
     // Axes
     ctx.strokeStyle = '#475569'
     ctx.lineWidth = 1
     ctx.beginPath()
-    ctx.moveTo(graphX, graphY)
-    ctx.lineTo(graphX, graphY + graphH)
-    ctx.lineTo(graphX + graphW, graphY + graphH)
+    ctx.moveTo(g.gx, g.gy)
+    ctx.lineTo(g.gx, g.gy + g.gh)
+    ctx.lineTo(g.gx + g.gw, g.gy + g.gh)
     ctx.stroke()
 
-    // Axis labels
+    // Temperature ticks + grid
     ctx.fillStyle = '#94a3b8'
-    ctx.font = '10px Inter'
+    ctx.font = font(10)
     ctx.textAlign = 'center'
-    ctx.fillText('Temperature (K) - hotter →', graphX + graphW / 2, graphY + graphH + 16)
-
-    // NOTE: H-R diagram has temperature DECREASING left to right
-    // Temp labels (reversed)
-    const temps = [30000, 10000, 7000, 5000, 3000]
-    temps.forEach(t => {
-      const x = graphX + (1 - (Math.log10(t) - Math.log10(2500)) / (Math.log10(35000) - Math.log10(2500))) * graphW
-      ctx.fillText(`${t >= 10000 ? (t / 1000) + 'k' : t}`, x, graphY + graphH + 12)
-      ctx.strokeStyle = '#33415544'
+    ctx.strokeStyle = '#33415544'
+    TEMP_TICKS.forEach(t => {
+      const x = xOfT(g, t)
+      ctx.fillText(`${t >= 10000 ? (t / 1000) + 'k' : t}`, x, g.gy + g.gh + 12)
       ctx.beginPath()
-      ctx.moveTo(x, graphY)
-      ctx.lineTo(x, graphY + graphH)
+      ctx.moveTo(x, g.gy)
+      ctx.lineTo(x, g.gy + g.gh)
       ctx.stroke()
     })
+    ctx.fillText('← hotter     Temperature (K)     cooler →', g.gx + g.gw / 2, g.gy + g.gh + 27)
 
     ctx.save()
-    ctx.translate(graphX - 16, graphY + graphH / 2)
+    ctx.translate(g.gx - 38, g.gy + g.gh / 2)
     ctx.rotate(-Math.PI / 2)
     ctx.fillText('Luminosity (L☉) ↑', 0, 0)
     ctx.restore()
 
-    // Luminosity labels
-    const lums = [0.001, 0.1, 1, 100, 10000]
-    lums.forEach(l => {
-      const y = graphY + graphH - ((Math.log10(l) + 3) / 8) * graphH
-      ctx.textAlign = 'right'
-      ctx.fillText(l >= 1 ? l.toString() : l.toFixed(3), graphX - 5, y + 4)
-      ctx.strokeStyle = '#33415544'
+    // Luminosity ticks + grid
+    ctx.textAlign = 'right'
+    LUM_TICKS.forEach(([l, label]) => {
+      const y = yOfL(g, l)
+      ctx.fillText(label, g.gx - 5, y + 4)
       ctx.beginPath()
-      ctx.moveTo(graphX, y)
-      ctx.lineTo(graphX + graphW, y)
+      ctx.moveTo(g.gx, y)
+      ctx.lineTo(g.gx + g.gw, y)
       ctx.stroke()
     })
 
-    // Main sequence band
-    ctx.fillStyle = 'rgba(255,255,255,0.03)'
+    // Main sequence band (ridge ± ~0.6 dex)
+    ctx.save()
     ctx.beginPath()
-    ctx.moveTo(graphX, graphY + 10)
-    ctx.lineTo(graphX + graphW * 0.15, graphY + graphH * 0.3)
-    ctx.lineTo(graphX + graphW * 0.95, graphY + graphH * 0.95)
-    ctx.lineTo(graphX + graphW * 0.85, graphY + graphH)
-    ctx.lineTo(graphX + graphW * 0.05, graphY + graphH * 0.45)
-    ctx.lineTo(graphX, graphY + 20)
+    ctx.rect(g.gx, g.gy, g.gw, g.gh)
+    ctx.clip()
+    ctx.fillStyle = 'rgba(255,255,255,0.04)'
+    ctx.beginPath()
+    MS_RIDGE.forEach(([T, L], i) => {
+      const x = xOfT(g, T), y = yOfL(g, L * 4)
+      if (i === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    })
+    for (let i = MS_RIDGE.length - 1; i >= 0; i--) {
+      const [T, L] = MS_RIDGE[i]
+      ctx.lineTo(xOfT(g, T), yOfL(g, L / 4))
+    }
+    ctx.closePath()
     ctx.fill()
+    ctx.restore()
 
     // Region labels
-    ctx.fillStyle = 'rgba(255,255,255,0.12)'
-    ctx.font = 'italic 10px Inter'
+    ctx.fillStyle = 'rgba(226,232,240,0.38)'
+    ctx.font = font(10, 'italic')
     ctx.textAlign = 'center'
-    ctx.fillText('Supergiants', graphX + graphW * 0.5, graphY + 20)
-    ctx.fillText('Main Sequence', graphX + graphW * 0.45, graphY + graphH * 0.55)
-    ctx.fillText('Red Giants', graphX + graphW * 0.8, graphY + graphH * 0.25)
-    ctx.fillText('White Dwarfs', graphX + graphW * 0.2, graphY + graphH - 10)
+    ctx.fillText('Supergiants', xOfT(g, 7000), yOfL(g, 4e5))
+    ctx.fillText('Main Sequence', xOfT(g, 8000), yOfL(g, 0.3))
+    ctx.fillText('Giants', xOfT(g, 4600), yOfL(g, 2.5e3))
+    ctx.fillText('White Dwarfs', xOfT(g, 14000), yOfL(g, 2e-4))
 
     // Plot stars
-    stars.forEach((s, i) => {
-      const x = graphX + (1 - (Math.log10(s.temp) - Math.log10(2500)) / (Math.log10(35000) - Math.log10(2500))) * graphW
-      const y = graphY + graphH - ((Math.log10(s.lum) + 3) / 8) * graphH
+    STARS.forEach((s, i) => {
+      const x = xOfT(g, s.temp)
+      const y = yOfL(g, s.lum)
       const isHov = hovered === i
 
       ctx.beginPath()
@@ -116,54 +142,60 @@ const StarsSim = ({ color = '#ff8c42' }) => {
       ctx.shadowBlur = isHov ? 15 : 6
       ctx.fill()
       ctx.shadowBlur = 0
-
-      if (isHov) {
-        ctx.fillStyle = '#fff'
-        ctx.font = 'bold 10px Inter'
-        ctx.textAlign = 'left'
-        ctx.fillText(s.name, x + s.size + 6, y - 4)
-        ctx.font = '9px Inter'
-        ctx.fillStyle = '#94a3b8'
-        ctx.fillText(`T=${s.temp}K, L=${s.lum}L☉`, x + s.size + 6, y + 8)
-      }
     })
+
+    // Hover label drawn last (on top), flipped to the left near the right edge
+    if (hovered !== null && STARS[hovered]) {
+      const s = STARS[hovered]
+      const x = xOfT(g, s.temp)
+      const y = Math.max(g.gy + 14, yOfL(g, s.lum))
+      const line2 = `T = ${s.temp.toLocaleString('en-US')} K, L = ${s.lum.toLocaleString('en-US', { maximumSignificantDigits: 3 })} L☉`
+      ctx.font = font(10)
+      const line2W = ctx.measureText(line2).width
+      ctx.font = font(10, 'bold')
+      const labelW = Math.max(line2W, ctx.measureText(s.name).width)
+      const onLeft = x + s.size + 6 + labelW > w - 4
+      const lx = onLeft ? x - s.size - 6 : x + s.size + 6
+      ctx.textAlign = onLeft ? 'right' : 'left'
+      ctx.fillStyle = '#fff'
+      ctx.font = font(10, 'bold')
+      ctx.fillText(s.name, lx, y - 4)
+      ctx.font = font(10)
+      ctx.fillStyle = '#cbd5e1'
+      ctx.fillText(line2, lx, y + 9)
+    }
 
     // Title
     ctx.fillStyle = '#e2e8f0'
-    ctx.font = 'bold 12px Inter'
+    ctx.font = font(12, 'bold')
     ctx.textAlign = 'left'
-    ctx.fillText('Hertzsprung-Russell Diagram', graphX, graphY - 8)
+    ctx.fillText('Hertzsprung-Russell Diagram', g.gx, g.gy - 8)
   }, [hovered, color])
 
-  useEffect(() => { draw() }, [draw])
-
-  const handleMouseMove = useCallback((e) => {
+  const handleMouseMove = (e) => {
     const canvas = canvasRef.current
     if (!canvas) return
     const rect = canvas.getBoundingClientRect()
-    const scaleX = canvas.width / rect.width
-    const scaleY = canvas.height / rect.height
-    const mx = (e.clientX - rect.left) * scaleX
-    const my = (e.clientY - rect.top) * scaleY
+    if (!rect.width || !rect.height) return
+    const { x: mx, y: my } = pointerToCanvas(e, canvas, W, H)
+    const g = layout(W, H)
 
-    const graphX = 55, graphY = 25, graphW = canvas.width - 80, graphH = canvas.height - 70
-
+    // Nearest star within its hit radius
     let found = null
-    stars.forEach((s, i) => {
-      const x = graphX + (1 - (Math.log10(s.temp) - Math.log10(2500)) / (Math.log10(35000) - Math.log10(2500))) * graphW
-      const y = graphY + graphH - ((Math.log10(s.lum) + 3) / 8) * graphH
-      const dist = Math.sqrt((mx - x) ** 2 + (my - y) ** 2)
-      if (dist < s.size + 8) found = i
+    let best = Infinity
+    STARS.forEach((s, i) => {
+      const dist = Math.hypot(mx - xOfT(g, s.temp), my - yOfL(g, s.lum))
+      if (dist < s.size + 8 && dist < best) { best = dist; found = i }
     })
     setHovered(found)
-  }, [])
+  }
 
   return (
     <div>
-      <canvas ref={canvasRef} width={460} height={280}
+      <canvas ref={canvasRef}
         onMouseMove={handleMouseMove}
         onMouseLeave={() => setHovered(null)}
-        style={{ width: '100%', height: 'auto', borderRadius: 8, cursor: 'pointer' }}
+        style={canvasStyle(W, H, { cursor: 'pointer' })}
       />
       <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.4rem', textAlign: 'center' }}>
         Hover over stars to see their properties

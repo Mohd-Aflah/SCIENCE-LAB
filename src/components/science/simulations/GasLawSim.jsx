@@ -1,104 +1,129 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
+import { setupCanvas, canvasStyle, font } from './canvasUtils'
+
+const N_PARTICLES = 80
+const W = 460, H = 220
+const BASE_SPEED = 120 // px/s at 300 K
+const R_GAS = 0.082057 // L·atm/(mol·K)
+const N_MOL = 4 // amount of gas shown (≈1 atm at 300 K, 100 L)
+const P_SMOOTH_TAU = 0.3 // s, display smoothing for the pressure readout
+
+const makeParticles = (w, h) => {
+  const ps = []
+  for (let i = 0; i < N_PARTICLES; i++) {
+    const a = Math.random() * Math.PI * 2
+    ps.push({
+      x: 20 + Math.random() * (w - 40),
+      y: 20 + Math.random() * (h - 40),
+      dx: Math.cos(a), // unit direction; speed comes from T
+      dy: Math.sin(a),
+      r: 3,
+    })
+  }
+  return ps
+}
 
 const GasLawSim = ({ color = '#ff6b6b' }) => {
   const canvasRef = useRef(null)
-  const aniRef = useRef(null)
-  
+
   const [T, setT] = useState(300) // Temperature (K)
-  const [V, setV] = useState(100) // Volume (%)
-  
-  const particlesRef = useRef([])
-  const P_ref = useRef(0) // Pressure
+  const [V, setV] = useState(100) // Volume (L)
 
-  // Initialize particles
+  const paramsRef = useRef({ T, V, color })
+  paramsRef.current = { T, V, color }
+
+  // Single animation loop for the lifetime of the component; reads params from a ref
   useEffect(() => {
-    const particles = []
-    for (let i = 0; i < 80; i++) {
-      particles.push({
-        x: Math.random() * 400 + 20,
-        y: Math.random() * 160 + 20,
-        vx: (Math.random() - 0.5) * 4,
-        vy: (Math.random() - 0.5) * 4,
-        r: 3
-      })
-    }
-    particlesRef.current = particles
-  }, [])
-
-  const draw = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    const w = canvas.width, h = canvas.height
-    
-    ctx.clearRect(0, 0, w, h)
-    
-    // Container sizing based on volume
-    const maxContainerW = w - 40
-    const containerW = (V / 100) * maxContainerW
-    const cx = 20, cy = 20
-    const ch = h - 40
+    const ctx = setupCanvas(canvas, W, H)
+    const w = W, h = H
+    const particles = makeParticles(w, h)
+    let pDisplay = (N_MOL * R_GAS * paramsRef.current.T) / paramsRef.current.V
 
-    ctx.fillStyle = 'rgba(255,255,255,0.02)'
-    ctx.fillRect(cx, cy, containerW, ch)
-    ctx.strokeStyle = color
-    ctx.lineWidth = 2
-    ctx.strokeRect(cx, cy, containerW, ch)
-    
-    // Speed multiplier based on temperature (Kinetic Theory: KE ∝ T -> v ∝ sqrt(T))
-    const speedMult = Math.sqrt(T / 300)
-    // Update and draw particles
-    ctx.fillStyle = color
-    particlesRef.current.forEach(p => {
-      // Scale velocity by temperature factor relative to base velocity
-      const currentSpeed = Math.sqrt(p.vx**2 + p.vy**2)
-      const targetSpeed = 2 * speedMult // base speed = 2
-      
-      // Gently nudge speed towards target
-      if (currentSpeed > 0) {
-          p.vx = (p.vx / currentSpeed) * targetSpeed
-          p.vy = (p.vy / currentSpeed) * targetSpeed
+    let raf
+    let last = performance.now()
+    const frame = now => {
+      const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05)
+      last = now
+      const { T, V, color } = paramsRef.current
+
+      ctx.clearRect(0, 0, w, h)
+
+      // Container sizing based on volume
+      const maxContainerW = w - 40
+      const containerW = (V / 100) * maxContainerW
+      const cx = 20, cy = 26
+      const ch = h - 52
+      const right = cx + containerW, bottom = cy + ch
+
+      ctx.fillStyle = 'rgba(255,255,255,0.02)'
+      ctx.fillRect(cx, cy, containerW, ch)
+      ctx.strokeStyle = color
+      ctx.lineWidth = 2
+      ctx.strokeRect(cx, cy, containerW, ch)
+
+      // Kinetic theory: v_rms ∝ sqrt(T)
+      const step = BASE_SPEED * Math.sqrt(T / 300) * dt
+
+      ctx.fillStyle = color
+      ctx.beginPath()
+      for (const p of particles) {
+        p.x += p.dx * step
+        p.y += p.dy * step
+
+        // Wall collisions: force the velocity to point back inside so particles
+        // left outside by a moving piston don't jitter against the wall
+        if (p.x - p.r < cx) { p.x = cx + p.r; p.dx = Math.abs(p.dx) }
+        if (p.x + p.r > right) { p.x = right - p.r; p.dx = -Math.abs(p.dx) }
+        if (p.y - p.r < cy) { p.y = cy + p.r; p.dy = Math.abs(p.dy) }
+        if (p.y + p.r > bottom) { p.y = bottom - p.r; p.dy = -Math.abs(p.dy) }
+
+        ctx.moveTo(p.x + p.r, p.y)
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+      }
+      ctx.fill()
+
+      // Ideal gas law: P = nRT/V (smoothed for display, frame-rate independent)
+      const pTarget = (N_MOL * R_GAS * T) / V
+      pDisplay += (pTarget - pDisplay) * (1 - Math.exp(-dt / P_SMOOTH_TAU))
+
+      ctx.fillStyle = '#e2e8f0'
+      ctx.font = font(11, 'bold')
+      ctx.textAlign = 'left'
+      ctx.fillText(`P = nRT/V = ${pDisplay.toFixed(2)} atm`, cx, 17)
+      ctx.font = font(10)
+      ctx.fillStyle = '#94a3b8'
+      ctx.textAlign = 'right'
+      ctx.fillText(`n = ${N_MOL} mol   T = ${T} K   V = ${V} L`, w - 20, 17)
+
+      // Volume ruler under the container (full width = 100 L)
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1
+      ctx.font = font(9); ctx.textAlign = 'center'; ctx.fillStyle = '#94a3b8'
+      ctx.beginPath(); ctx.moveTo(cx, bottom + 8); ctx.lineTo(cx + maxContainerW, bottom + 8); ctx.stroke()
+      for (let L = 0; L <= 100; L += 20) {
+        const x = cx + (L / 100) * maxContainerW
+        ctx.beginPath(); ctx.moveTo(x, bottom + 5); ctx.lineTo(x, bottom + 11); ctx.stroke()
+        ctx.fillText(`${L} L`, x, bottom + 21)
       }
 
-      p.x += p.vx
-      p.y += p.vy
+      // Relative molecular speed: v_rms ∝ √T
+      ctx.textAlign = 'left'; ctx.fillStyle = color
+      ctx.fillText(`v_rms ×${Math.sqrt(T / 300).toFixed(2)} vs 300 K`, cx + 6, cy + 14)
 
-      // Collision with walls
-      if (p.x - p.r < cx) { p.x = cx + p.r; p.vx *= -1 }
-      if (p.x + p.r > cx + containerW) { p.x = cx + containerW - p.r; p.vx *= -1 }
-      if (p.y - p.r < cy) { p.y = cy + p.r; p.vy *= -1 }
-      if (p.y + p.r > cy + ch) { p.y = cy + ch - p.r; p.vy *= -1 }
+      // Piston
+      ctx.fillStyle = 'rgba(255,255,255,0.2)'
+      ctx.fillRect(right, cy - 3, 10, ch + 6)
 
-      ctx.beginPath()
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
-      ctx.fill()
-    })
-
-    // Approximate pressure (momentum change per area)
-    // P ∝ T / V (Ideal gas law)
-    const theoreticalPressure = (T / V) * 50 
-    P_ref.current = P_ref.current * 0.95 + theoreticalPressure * 0.05 // Smooth it
-
-    // Labels
-    ctx.fillStyle = '#e2e8f0'
-    ctx.font = '11px Inter'
-    ctx.fillText(`Pressure (P): ${P_ref.current.toFixed(1)} atm`, cx, 15)
-    
-    // Piston
-    ctx.fillStyle = 'rgba(255,255,255,0.2)'
-    ctx.fillRect(cx + containerW, cy - 5, 10, ch + 10)
-
-    aniRef.current = requestAnimationFrame(draw)
-  }, [T, V, color])
-
-  useEffect(() => {
-    aniRef.current = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(aniRef.current)
-  }, [draw])
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [])
 
   return (
     <div>
-      <canvas ref={canvasRef} width={460} height={200} style={{ width: '100%', height: 'auto', borderRadius: 8 }} />
+      <canvas ref={canvasRef} style={canvasStyle(W, H)} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.5rem' }}>
         <div>
           <label style={{ fontSize: '0.75rem', color, display: 'block', marginBottom: '0.1rem' }}>Temperature (T): {T} K</label>

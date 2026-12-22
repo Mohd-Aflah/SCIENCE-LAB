@@ -1,178 +1,215 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
+import { setupCanvas, canvasStyle, font } from './canvasUtils'
+
+const G = 9.81
+const PX_PER_M = 100 // height slider is in px; label shows px / 100 as metres
+const BALL_R = 12
+const ROLL_DAMPING = 0.12 // 1/s, slight rolling resistance on the flat
+const W = 460, H = 220
+
+const geometry = (w, h, height) => {
+  const rampTop = { x: 60, y: h - 30 - height }
+  const rampBot = { x: 200, y: h - 30 }
+  const groundEnd = { x: w - 20, y: h - 30 }
+  const rampLenPx = Math.hypot(rampBot.x - rampTop.x, rampBot.y - rampTop.y)
+  return { rampTop, rampBot, groundEnd, rampLenPx, rampLenM: rampLenPx / PX_PER_M, sinA: height / rampLenPx }
+}
+
+const renderEnergy = (ctx, s, { height, mass, color }) => {
+  const w = W, h = H
+  const { rampTop, rampBot, groundEnd, rampLenM } = geometry(w, h, height)
+
+  ctx.clearRect(0, 0, w, h)
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'
+  ctx.fillRect(0, 0, w, h)
+
+  // Ground
+  ctx.fillStyle = '#1a2332'
+  ctx.fillRect(0, h - 30, w, 30)
+
+  // Ramp
+  ctx.strokeStyle = '#475569'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.moveTo(rampTop.x, rampTop.y)
+  ctx.lineTo(rampBot.x, rampBot.y)
+  ctx.lineTo(groundEnd.x, groundEnd.y)
+  ctx.stroke()
+
+  ctx.fillStyle = '#1e293b'
+  ctx.beginPath()
+  ctx.moveTo(rampTop.x, rampTop.y)
+  ctx.lineTo(rampBot.x, rampBot.y)
+  ctx.lineTo(rampBot.x, h - 30)
+  ctx.lineTo(rampTop.x, h - 30)
+  ctx.fill()
+
+  // Height dimension line with 0.5 m ticks
+  const dimX = rampTop.x - 18
+  ctx.strokeStyle = '#94a3b8'; ctx.fillStyle = '#94a3b8'; ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(dimX, rampTop.y); ctx.lineTo(dimX, h - 30)
+  for (let m = 0; m * PX_PER_M <= height + 0.01; m += 0.5) {
+    const y = h - 30 - m * PX_PER_M
+    ctx.moveTo(dimX - 4, y); ctx.lineTo(dimX + 4, y)
+  }
+  ctx.stroke()
+  ctx.font = font(9); ctx.textAlign = 'right'
+  for (let m = 0.5; m * PX_PER_M <= height + 0.01; m += 0.5) ctx.fillText(`${m}`, dimX - 6, h - 30 - m * PX_PER_M + 3)
+  ctx.textAlign = 'center'
+  // Axis title sits left of the scale so the ball at the ramp top can't cover it
+  ctx.save()
+  ctx.translate(dimX - 20, h - 30 - (height * PX_PER_M) / 2)
+  ctx.rotate(-Math.PI / 2)
+  ctx.fillText('h (m)', 0, 0)
+  ctx.restore()
+
+  // 1 m scale bar on the ground
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.5
+  const sbX = rampBot.x + 20, sbY = h - 10
+  ctx.beginPath()
+  ctx.moveTo(sbX, sbY - 4); ctx.lineTo(sbX, sbY); ctx.lineTo(sbX + PX_PER_M, sbY); ctx.lineTo(sbX + PX_PER_M, sbY - 4)
+  ctx.stroke()
+  ctx.fillText('1 m', sbX + PX_PER_M / 2, sbY - 4)
+
+  // Contact point of the ball with the surface
+  let contactX, contactY
+  if (s.dist < rampLenM) {
+    const f = s.dist / rampLenM
+    contactX = rampTop.x + f * (rampBot.x - rampTop.x)
+    contactY = rampTop.y + f * (rampBot.y - rampTop.y)
+  } else {
+    contactX = rampBot.x + (s.dist - rampLenM) * PX_PER_M
+    contactY = rampBot.y
+  }
+  const ballX = contactX, ballY = contactY - BALL_R
+
+  ctx.beginPath()
+  ctx.arc(ballX, ballY, BALL_R, 0, Math.PI * 2)
+  ctx.fillStyle = color
+  ctx.shadowColor = color
+  ctx.shadowBlur = 12
+  ctx.fill()
+  ctx.shadowBlur = 0
+
+  // Energies (SI units)
+  const hM = height / PX_PER_M
+  const currentH = Math.max(0, (rampBot.y - contactY) / PX_PER_M)
+  const PE = mass * G * currentH
+  const KE = 0.5 * mass * s.v ** 2
+  const totalE = mass * G * hM
+  const frac = e => (totalE > 0 ? Math.min(Math.max(e / totalE, 0), 1) : 0)
+
+  const barX = w - 112, barY = 22, barW = 22, maxBarH = 80, step = 34
+  ctx.textAlign = 'center'
+  const bars = [['PE', PE, '#ff6b6b'], ['KE', KE, '#00ff88'], ['Total', PE + KE, '#e2e8f0']]
+  bars.forEach(([name, e, c], i) => {
+    const x = barX + i * step
+    const bh = frac(e) * maxBarH
+    ctx.fillStyle = c + '33'
+    ctx.fillRect(x, barY, barW, maxBarH)
+    ctx.fillStyle = c
+    ctx.fillRect(x, barY + maxBarH - bh, barW, bh)
+    ctx.font = font(10, 'bold')
+    ctx.fillText(name, x + barW / 2, barY + maxBarH + 13)
+    ctx.font = font(9)
+    ctx.fillText(`${e.toFixed(1)} J`, x + barW / 2, barY + maxBarH + 25)
+  })
+  ctx.fillStyle = '#94a3b8'; ctx.font = font(9)
+  ctx.fillText('Energy', barX + step + barW / 2, barY - 6)
+
+  // Info text sits right of the ramp so a tall ramp's ball never covers it
+  const infoX = rampBot.x + 15
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#e2e8f0'
+  ctx.font = font(11)
+  ctx.fillText(`Height: ${hM.toFixed(2)} m`, infoX, 20)
+  ctx.fillText(`Mass: ${mass} kg`, infoX, 36)
+  ctx.fillText(`Speed: ${s.v.toFixed(2)} m/s`, infoX, 52)
+  ctx.fillText(`mgh = ${totalE.toFixed(1)} J`, infoX, 68)
+  ctx.fillStyle = '#94a3b8'; ctx.font = font(10)
+  ctx.fillText(`v_max = √(2gh) = ${Math.sqrt(2 * G * hM).toFixed(2)} m/s`, infoX, 84)
+}
 
 const EnergySim = ({ color = '#00d4ff' }) => {
   const canvasRef = useRef(null)
-  const aniRef = useRef(null)
 
   const [height, setHeight] = useState(120)
   const [mass, setMass] = useState(2)
   const [running, setRunning] = useState(false)
+  const [resetCount, setResetCount] = useState(0)
 
-  const posRef = useRef({ x: 0, y: 0 })
-  const velRef = useRef({ x: 0, y: 0 })
-  const phaseRef = useRef('slide') // slide, roll
-  const g = 9.81
+  // dist: metres travelled along the track, v: speed (m/s)
+  const simRef = useRef({ dist: 0, v: 0 })
 
-  const draw = useCallback(() => {
+  useEffect(() => {
+    simRef.current = { dist: 0, v: 0 }
+    setRunning(false)
+  }, [height, mass])
+
+  useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    const w = canvas.width, h = canvas.height
+    const ctx = setupCanvas(canvas, W, H)
+    const params = { height, mass, color }
+    renderEnergy(ctx, simRef.current, params)
+    if (!running) return
 
-    ctx.clearRect(0, 0, w, h)
-    ctx.fillStyle = 'rgba(0,0,0,0.4)'
-    ctx.fillRect(0, 0, w, h)
-
-    // Ramp geometry
-    const rampTop = { x: 60, y: h - 30 - height }
-    const rampBot = { x: 200, y: h - 30 }
-    const groundEnd = { x: w - 20, y: h - 30 }
-
-    // Draw ground
-    ctx.fillStyle = '#1a2332'
-    ctx.fillRect(0, h - 30, w, 30)
-
-    // Draw ramp
-    ctx.strokeStyle = '#475569'
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.moveTo(rampTop.x, rampTop.y)
-    ctx.lineTo(rampBot.x, rampBot.y)
-    ctx.lineTo(groundEnd.x, groundEnd.y)
-    ctx.stroke()
-
-    // Ramp surface
-    ctx.fillStyle = '#1e293b'
-    ctx.beginPath()
-    ctx.moveTo(rampTop.x, rampTop.y)
-    ctx.lineTo(rampBot.x, rampBot.y)
-    ctx.lineTo(rampBot.x, h - 30)
-    ctx.lineTo(rampTop.x, h - 30)
-    ctx.fill()
-
-    if (running) {
-      if (phaseRef.current === 'slide') {
-        const rampLen = Math.sqrt((rampBot.x - rampTop.x) ** 2 + (rampBot.y - rampTop.y) ** 2)
-        const sinA = height / rampLen
-        const cosA = (rampBot.x - rampTop.x) / rampLen
-        const accAlongRamp = g * sinA
-        const speed = Math.sqrt(velRef.current.x ** 2 + velRef.current.y ** 2)
-        const newSpeed = speed + accAlongRamp * 0.04
-
-        velRef.current.x = newSpeed * cosA
-        velRef.current.y = newSpeed * sinA
-
-        posRef.current.x += velRef.current.x * 0.8
-        posRef.current.y += velRef.current.y * 0.8
-
-        // Check if past ramp bottom
-        if (posRef.current.x >= rampBot.x - rampTop.x) {
-          phaseRef.current = 'roll'
-          velRef.current.y = 0
-          posRef.current.y = 0
-        }
-      } else {
-        // Roll on ground with slight deceleration
-        velRef.current.x *= 0.998
-        posRef.current.x += velRef.current.x * 0.8
-        if (posRef.current.x + rampTop.x > w + 20) {
-          setRunning(false)
-        }
-      }
+    const { rampBot, rampLenM, sinA } = geometry(W, H, height)
+    let raf
+    let last = performance.now()
+    const frame = now => {
+      const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05)
+      last = now
+      const s = simRef.current
+      if (s.dist < rampLenM) s.v += G * sinA * dt // frictionless incline: a = g sinθ
+      else s.v *= Math.exp(-ROLL_DAMPING * dt)
+      s.dist += s.v * dt
+      renderEnergy(ctx, s, params)
+      const x = rampBot.x + (s.dist - rampLenM) * PX_PER_M
+      if (x - BALL_R > W) { s.done = true; setRunning(false); return }
+      raf = requestAnimationFrame(frame)
     }
-
-    // Ball position
-    let ballX, ballY
-    if (phaseRef.current === 'slide') {
-      const progress = posRef.current.x / (rampBot.x - rampTop.x)
-      ballX = rampTop.x + posRef.current.x
-      ballY = rampTop.y + progress * (rampBot.y - rampTop.y) - 12
-    } else {
-      ballX = rampBot.x + (posRef.current.x - (rampBot.x - rampTop.x))
-      ballY = rampBot.y - 12
-    }
-
-    // Draw ball
-    ctx.beginPath()
-    ctx.arc(ballX, ballY, 12, 0, Math.PI * 2)
-    ctx.fillStyle = color
-    ctx.shadowColor = color
-    ctx.shadowBlur = 12
-    ctx.fill()
-    ctx.shadowBlur = 0
-
-    // Energy calculations
-    const currentH = Math.max(0, (rampBot.y - ballY - 12) / (rampBot.y - rampTop.y)) * height / 100
-    const speed = Math.sqrt(velRef.current.x ** 2 + velRef.current.y ** 2)
-    const PE = mass * g * currentH
-    const KE = 0.5 * mass * speed ** 2 * 0.01
-    const totalE = mass * g * (height / 100) + 0.1
-
-    // Energy bars
-    const barX = w - 80, barY = 20, barW = 22, maxBarH = 80
-    ctx.fillStyle = '#e2e8f0'
-    ctx.font = '10px Inter'
-    ctx.textAlign = 'center'
-
-    // PE bar
-    const peH = Math.min((PE / totalE) * maxBarH, maxBarH)
-    ctx.fillStyle = '#ff6b6b44'
-    ctx.fillRect(barX, barY, barW, maxBarH)
-    ctx.fillStyle = '#ff6b6b'
-    ctx.fillRect(barX, barY + maxBarH - peH, barW, peH)
-    ctx.fillStyle = '#e2e8f0'
-    ctx.fillText('PE', barX + barW / 2, barY + maxBarH + 14)
-
-    // KE bar
-    const keH = Math.min((KE / totalE) * maxBarH, maxBarH)
-    ctx.fillStyle = '#00ff8844'
-    ctx.fillRect(barX + 30, barY, barW, maxBarH)
-    ctx.fillStyle = '#00ff88'
-    ctx.fillRect(barX + 30, barY + maxBarH - keH, barW, keH)
-    ctx.fillStyle = '#e2e8f0'
-    ctx.fillText('KE', barX + 30 + barW / 2, barY + maxBarH + 14)
-
-    // Labels
-    ctx.textAlign = 'left'
-    ctx.fillStyle = '#e2e8f0'
-    ctx.font = '11px Inter'
-    ctx.fillText(`Height: ${(height / 100).toFixed(1)} m`, 10, 20)
-    ctx.fillText(`Mass: ${mass} kg`, 10, 36)
-    ctx.fillText(`Speed: ${speed.toFixed(1)} m/s`, 10, 52)
-    ctx.fillText(`E_total = mgh = ${(mass * g * height / 100).toFixed(1)} J`, 10, 68)
-
-    if (running) aniRef.current = requestAnimationFrame(draw)
-  }, [height, mass, running, color])
-
-  useEffect(() => { draw() }, [draw])
-  useEffect(() => { if (running) draw() }, [running, draw])
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [running, height, mass, color, resetCount])
 
   const reset = () => {
+    simRef.current = { dist: 0, v: 0 }
     setRunning(false)
-    posRef.current = { x: 0, y: 0 }
-    velRef.current = { x: 0, y: 0 }
-    phaseRef.current = 'slide'
+    setResetCount(c => c + 1)
   }
 
-  useEffect(() => { reset(); draw() }, [height, mass])
+  const handleButton = () => {
+    if (running) { setRunning(false); return } // pause
+    if (simRef.current.done) simRef.current = { dist: 0, v: 0 }
+    setRunning(true)
+  }
+  const paused = !running && simRef.current.dist > 0 && !simRef.current.done
 
   return (
     <div>
-      <canvas ref={canvasRef} width={460} height={220} style={{ width: '100%', height: 'auto', borderRadius: 8 }} />
+      <canvas ref={canvasRef} style={canvasStyle(W, H)} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.5rem' }}>
         <div>
-          <label style={{ fontSize: '0.72rem', color, display: 'block' }}>Height: {(height / 100).toFixed(1)} m</label>
-          <input type="range" min={40} max={160} step={5} value={height} onChange={e => { setHeight(+e.target.value); reset() }} style={{ width: '100%', accentColor: color }} />
+          <label style={{ fontSize: '0.72rem', color, display: 'block' }}>Height: {(height / 100).toFixed(2)} m</label>
+          <input type="range" min={40} max={160} step={5} value={height} onChange={e => setHeight(+e.target.value)} style={{ width: '100%', accentColor: color }} />
         </div>
         <div>
           <label style={{ fontSize: '0.72rem', color, display: 'block' }}>Mass: {mass} kg</label>
-          <input type="range" min={1} max={10} step={0.5} value={mass} onChange={e => { setMass(+e.target.value); reset() }} style={{ width: '100%', accentColor: color }} />
+          <input type="range" min={1} max={10} step={0.5} value={mass} onChange={e => setMass(+e.target.value)} style={{ width: '100%', accentColor: color }} />
         </div>
       </div>
-      <button onClick={() => { reset(); setTimeout(() => setRunning(true), 50) }}
-        style={{ marginTop: '0.5rem', padding: '0.35rem 1rem', borderRadius: 16, cursor: 'pointer', border: 'none', background: color, color: '#050811', fontWeight: 700, fontSize: '0.8rem', width: '100%' }}>
-        {running ? '⏹ Reset' : '▶ Release Ball'}
-      </button>
+      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
+        <button onClick={handleButton}
+          style={{ flex: 1, padding: '0.35rem 1rem', borderRadius: 16, cursor: 'pointer', border: 'none', background: color, color: '#050811', fontWeight: 700, fontSize: '0.8rem' }}>
+          {running ? '⏸ Pause' : paused ? '▶ Resume' : '▶ Release Ball'}
+        </button>
+        <button onClick={reset}
+          style={{ padding: '0.35rem 1rem', borderRadius: 16, cursor: 'pointer', border: `1px solid ${color}`, background: 'transparent', color, fontWeight: 700, fontSize: '0.8rem' }}>
+          ↺ Reset
+        </button>
+      </div>
     </div>
   )
 }

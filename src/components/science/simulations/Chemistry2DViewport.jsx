@@ -1,15 +1,12 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef, useCallback } from 'react'
 import Matter from 'matter-js'
 import { periodicTable } from '../../../data/elementsData'
+import { parseFormula as parseFormulaCounts } from './chem3d/formula.js'
 
 
-const parseFormula = (formula) => {
-  const matches = [...formula.matchAll(/([A-Z][a-z]?)(\d*)/g)]
-  return matches.flatMap(match => {
-    const count = match[2] ? Number(match[2]) : 1
-    return Array.from({ length: Math.min(count, 24) }, () => match[1])
-  })
-}
+// Shared parser (handles parentheses, e.g. Ca(OH)2, CO(NH2)2) → flat list of symbols
+const parseFormula = (formula) => (parseFormulaCounts(formula) || []).flatMap(({ symbol, count }) =>
+  Array.from({ length: Math.min(count, 24) }, () => symbol))
 
 const addWalls = (world, width, height) => {
   const wallOpts = { isStatic: true, label: 'boundary', friction: 0, restitution: 1, render: { fillStyle: '#244146' } }
@@ -21,26 +18,49 @@ const addWalls = (world, width, height) => {
   ])
 }
 
-const elementBySymbol = (symbol) => periodicTable.find(el => el.symbol === symbol)
+const ELEMENTS = new Map(periodicTable.map(el => [el.symbol, el]))
+const elementBySymbol = (symbol) => ELEMENTS.get(symbol)
+
+const MOUSE_EVENTS = [
+  ['mousemove', 'mousemove'], ['mousedown', 'mousedown'], ['mouseup', 'mouseup'],
+  ['mousewheel', 'mousewheel'], ['DOMMouseScroll', 'mousewheel'],
+  ['touchmove', 'mousemove'], ['touchstart', 'mousedown'], ['touchend', 'mouseup'],
+]
+
+const detachMouse = (mouse) => {
+  if (!mouse?.element) return
+  MOUSE_EVENTS.forEach(([type, handler]) => mouse.element.removeEventListener(type, mouse[handler]))
+}
+
+const measure = (el) => ({
+  width: Math.max(1, Math.floor(el?.clientWidth || 800)),
+  height: Math.max(1, Math.floor(el?.clientHeight || 600)),
+})
 
 const Chemistry2DViewport = forwardRef(({ temperature, bondStrength, isPlaying }, ref) => {
   const sceneRef = useRef(null)
   const engineRef = useRef(null)
-  const renderRef = useRef(null)
   const runnerRef = useRef(null)
+  const mouseConstraintRef = useRef(null)
   const sizeRef = useRef({ width: 800, height: 600 })
+  // Latest props for long-lived callbacks (thermal kick timer)
+  const temperatureRef = useRef(temperature)
+  const isPlayingRef = useRef(isPlaying)
+  temperatureRef.current = temperature
+  isPlayingRef.current = isPlaying
 
   const clearWorld = useCallback(() => {
     const engine = engineRef.current
     if (!engine) return
     Matter.World.clear(engine.world, false)
+    Matter.Engine.clear(engine)
     addWalls(engine.world, sizeRef.current.width, sizeRef.current.height)
-    const mouse = renderRef.current?.mouse
-    if (mouse) {
-      Matter.World.add(engine.world, Matter.MouseConstraint.create(engine, {
-        mouse: mouse,
-        constraint: { stiffness: 0.2, render: { visible: false } },
-      }))
+    // Re-add the single persistent mouse constraint (creating new ones would leak engine listeners)
+    const mouseConstraint = mouseConstraintRef.current
+    if (mouseConstraint) {
+      mouseConstraint.body = null
+      mouseConstraint.constraint.bodyB = null
+      Matter.World.add(engine.world, mouseConstraint)
     }
   }, [])
 
@@ -73,7 +93,7 @@ const Chemistry2DViewport = forwardRef(({ temperature, bondStrength, isPlaying }
     const composite = Matter.Composite.create({ label: `compound:${compoundFormula}` })
     const bodies = limited.map((symbol, index) => {
       const el = elementBySymbol(symbol) || { radius: 0.5, color: '#e2e8f0' }
-      const angle = (index / Math.max(limited.length, 1)) * Math.PI * 2
+      const angle = (index / limited.length) * Math.PI * 2
       const ring = 42 + Math.floor(index / 8) * 34
       const radius = Math.max(12, Math.min(40, el.radius * 38))
       const body = Matter.Bodies.circle(center.x + Math.cos(angle) * ring, center.y + Math.sin(angle) * ring, radius, {
@@ -88,7 +108,8 @@ const Chemistry2DViewport = forwardRef(({ temperature, bondStrength, isPlaying }
 
     const constraints = []
     if (bodies.length > 1) {
-      const centralIndex = bodies.findIndex(body => !body.label.includes(':H'))
+      // Central atom = first non-hydrogen atom (exact match, so e.g. He/Hg aren't treated as H)
+      const centralIndex = bodies.findIndex(body => body.label !== 'atom:H')
       const centerBody = bodies[centralIndex >= 0 ? centralIndex : 0]
       bodies.forEach((body, index) => {
         if (body === centerBody) return
@@ -113,19 +134,20 @@ const Chemistry2DViewport = forwardRef(({ temperature, bondStrength, isPlaying }
     spawnElement,
     spawnCompound,
     clearWorld
-  }))
+  }), [spawnElement, spawnCompound, clearWorld])
 
   useEffect(() => {
+    const scene = sceneRef.current
+    const parent = scene.parentElement
     const engine = Matter.Engine.create()
     engine.gravity.x = 0
     engine.gravity.y = 0
     engineRef.current = engine
 
-    const parent = sceneRef.current.parentElement
-    sizeRef.current = { width: parent.clientWidth, height: parent.clientHeight }
+    sizeRef.current = measure(parent)
 
     const render = Matter.Render.create({
-      element: sceneRef.current,
+      element: scene,
       engine,
       options: {
         width: sizeRef.current.width,
@@ -135,67 +157,93 @@ const Chemistry2DViewport = forwardRef(({ temperature, bondStrength, isPlaying }
         pixelRatio: window.devicePixelRatio || 1,
       },
     })
-    renderRef.current = render
-    
-    const mouse = Matter.Mouse.create(render.canvas)
-    render.mouse = mouse
+    render.canvas.style.display = 'block'
 
-    addWalls(engine.world, sizeRef.current.width, sizeRef.current.height)
-    Matter.World.add(engine.world, Matter.MouseConstraint.create(engine, {
+    const mouse = Matter.Mouse.create(render.canvas)
+    // Matter reads the ratio with parseInt, which breaks fractional DPRs (1.25, 1.5…)
+    mouse.pixelRatio = render.options.pixelRatio
+    // Don't let Matter.Mouse preventDefault() wheel events (would hijack page scrolling)
+    mouse.element.removeEventListener('mousewheel', mouse.mousewheel)
+    mouse.element.removeEventListener('DOMMouseScroll', mouse.mousewheel)
+    render.mouse = mouse
+    mouseConstraintRef.current = Matter.MouseConstraint.create(engine, {
       mouse: mouse,
       constraint: { stiffness: 0.2, render: { visible: false } },
-    }))
+    })
+
+    clearWorld()
 
     Matter.Render.run(render)
     const runner = Matter.Runner.create()
     runnerRef.current = runner
-    
-    if (isPlaying) {
-      Matter.Runner.run(runner, engine)
-    }
 
     const resize = () => {
-      const parent = sceneRef.current?.parentElement
-      if (!parent) return
-      sizeRef.current = { width: parent.clientWidth, height: parent.clientHeight }
-      render.options.width = sizeRef.current.width
-      render.options.height = sizeRef.current.height
-      render.canvas.width = sizeRef.current.width
-      render.canvas.height = sizeRef.current.height
-      render.canvas.style.width = `${sizeRef.current.width}px`
-      render.canvas.style.height = `${sizeRef.current.height}px`
+      const size = measure(parent)
+      if (size.width === sizeRef.current.width && size.height === sizeRef.current.height) return
+      sizeRef.current = size
+      render.options.width = size.width
+      render.options.height = size.height
+      render.bounds.max.x = render.bounds.min.x + size.width
+      render.bounds.max.y = render.bounds.min.y + size.height
+      Matter.Render.setPixelRatio(render, render.options.pixelRatio) // resizes canvas (backing store × DPR)
+      // Move the walls to the new bounds, keeping existing atoms
+      const walls = Matter.Composite.allBodies(engine.world).filter(body => body.label === 'boundary')
+      Matter.Composite.remove(engine.world, walls)
+      addWalls(engine.world, size.width, size.height)
+      // Pull any atoms left outside the shrunken area back inside
+      Matter.Composite.allBodies(engine.world).forEach(body => {
+        if (body.isStatic) return
+        const x = Math.min(Math.max(body.position.x, 20), size.width - 20)
+        const y = Math.min(Math.max(body.position.y, 20), size.height - 20)
+        if (x !== body.position.x || y !== body.position.y) Matter.Body.setPosition(body, { x, y })
+      })
     }
 
-    window.addEventListener('resize', resize)
+    let observer = null
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(resize)
+      observer.observe(parent)
+    } else {
+      window.addEventListener('resize', resize)
+    }
 
+    // Thermal agitation: random kicks scaled by √T (reads latest props through refs)
     const kickTimer = window.setInterval(() => {
-      if (!isPlaying) return;
-      const bodies = Matter.Composite.allBodies(engine.world).filter(body => !body.isStatic)
-      const speed = Math.sqrt(temperature / 300) * 0.035
-      bodies.forEach(body => {
+      if (!isPlayingRef.current) return
+      const speed = Math.sqrt(Math.max(temperatureRef.current, 0) / 300) * 0.035
+      Matter.Composite.allBodies(engine.world).forEach(body => {
+        if (body.isStatic) return
         Matter.Body.applyForce(body, body.position, { x: (Math.random() - 0.5) * speed, y: (Math.random() - 0.5) * speed })
       })
     }, 350)
 
     return () => {
       window.clearInterval(kickTimer)
-      window.removeEventListener('resize', resize)
+      if (observer) observer.disconnect()
+      else window.removeEventListener('resize', resize)
       Matter.Render.stop(render)
       Matter.Runner.stop(runner)
+      Matter.Events.off(engine)
+      Matter.Events.off(runner)
+      Matter.Events.off(render)
+      detachMouse(mouse)
       Matter.World.clear(engine.world, false)
       Matter.Engine.clear(engine)
-      if (render.canvas) render.canvas.remove()
+      render.canvas.remove()
+      render.textures = {}
+      engineRef.current = null
+      runnerRef.current = null
+      mouseConstraintRef.current = null
     }
   }, [])
 
+  // Play/Pause — a single runner loop at a time, stopped on pause/unmount
   useEffect(() => {
-    if (runnerRef.current && engineRef.current) {
-      if (isPlaying) {
-        Matter.Runner.run(runnerRef.current, engineRef.current)
-      } else {
-        Matter.Runner.stop(runnerRef.current)
-      }
-    }
+    const runner = runnerRef.current
+    const engine = engineRef.current
+    if (!isPlaying || !runner || !engine) return
+    Matter.Runner.run(runner, engine)
+    return () => Matter.Runner.stop(runner)
   }, [isPlaying])
 
   return <div ref={sceneRef} style={{ width: '100%', height: '100%' }} />

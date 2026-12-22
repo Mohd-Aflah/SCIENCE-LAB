@@ -1,41 +1,43 @@
-import React, { useState } from 'react'
+import React, { Suspense, lazy, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import ProjectileSim from './simulations/ProjectileSim'
-import PendulumSim from './simulations/PendulumSim'
-import GravitySim from './simulations/GravitySim'
-import GasLawSim from './simulations/GasLawSim'
-import EFieldSim from './simulations/EFieldSim'
-import ForcesSim from './simulations/ForcesSim'
-import EnergySim from './simulations/EnergySim'
-import CollisionSim from './simulations/CollisionSim'
-import RotationSim from './simulations/RotationSim'
-import OrbitSim from './simulations/OrbitSim'
-import BlackholeSim from './simulations/BlackholeSim'
-import CarnotSim from './simulations/CarnotSim'
-import RadiationSim from './simulations/RadiationSim'
-import CircuitsSim from './simulations/CircuitsSim'
-import MagnetismSim from './simulations/MagnetismSim'
-import QuantumSim from './simulations/QuantumSim'
-import OrbitalsSim from './simulations/OrbitalsSim'
-import StandardModelSim from './simulations/StandardModelSim'
-import StarsSim from './simulations/StarsSim'
-import UniverseSim from './simulations/UniverseSim'
-import OpticsSim from './simulations/OpticsSim'
-import InterferenceSim from './simulations/InterferenceSim'
-import NuclearSim from './simulations/NuclearSim'
-import FluidSim from './simulations/FluidSim'
-import StatMechSim from './simulations/StatMechSim'
-import WavesSim from './simulations/WavesSim'
-import RelativitySim from './simulations/RelativitySim'
-import BandTheorySim from './simulations/BandTheorySim'
-
-import MoleSim from './simulations/MoleSim'
-import ElectronConfigSim from './simulations/ElectronConfigSim'
-import BondingSim from './simulations/BondingSim'
-import ThermochemSim from './simulations/ThermochemSim'
-import KineticsSim from './simulations/KineticsSim'
-import EquilibriumSim from './simulations/EquilibriumSim'
-import OrganicSim from './simulations/OrganicSim'
+import useIsMobile from '../../hooks/useIsMobile'
+// Each simulation is code-split: only the one being viewed is downloaded
+const ProjectileSim = lazy(() => import('./simulations/ProjectileSim'))
+const PendulumSim = lazy(() => import('./simulations/PendulumSim'))
+const GravitySim = lazy(() => import('./simulations/GravitySim'))
+const GasLawSim = lazy(() => import('./simulations/GasLawSim'))
+const EFieldSim = lazy(() => import('./simulations/EFieldSim'))
+const ForcesSim = lazy(() => import('./simulations/ForcesSim'))
+const EnergySim = lazy(() => import('./simulations/EnergySim'))
+const CollisionSim = lazy(() => import('./simulations/CollisionSim'))
+const RotationSim = lazy(() => import('./simulations/RotationSim'))
+const OrbitSim = lazy(() => import('./simulations/OrbitSim'))
+const BlackholeSim = lazy(() => import('./simulations/BlackholeSim'))
+const CarnotSim = lazy(() => import('./simulations/CarnotSim'))
+const RadiationSim = lazy(() => import('./simulations/RadiationSim'))
+const CircuitsSim = lazy(() => import('./simulations/CircuitsSim'))
+const MagnetismSim = lazy(() => import('./simulations/MagnetismSim'))
+const QuantumSim = lazy(() => import('./simulations/QuantumSim'))
+const OrbitalsSim = lazy(() => import('./simulations/OrbitalsSim'))
+const StandardModelSim = lazy(() => import('./simulations/StandardModelSim'))
+const StarsSim = lazy(() => import('./simulations/StarsSim'))
+const UniverseSim = lazy(() => import('./simulations/UniverseSim'))
+const OpticsSim = lazy(() => import('./simulations/OpticsSim'))
+const InterferenceSim = lazy(() => import('./simulations/InterferenceSim'))
+const NuclearSim = lazy(() => import('./simulations/NuclearSim'))
+const FluidSim = lazy(() => import('./simulations/FluidSim'))
+const StatMechSim = lazy(() => import('./simulations/StatMechSim'))
+const WavesSim = lazy(() => import('./simulations/WavesSim'))
+const RelativitySim = lazy(() => import('./simulations/RelativitySim'))
+const BandTheorySim = lazy(() => import('./simulations/BandTheorySim'))
+const MoleSim = lazy(() => import('./simulations/MoleSim'))
+const ElectronConfigSim = lazy(() => import('./simulations/ElectronConfigSim'))
+const BondingSim = lazy(() => import('./simulations/BondingSim'))
+const ThermochemSim = lazy(() => import('./simulations/ThermochemSim'))
+const KineticsSim = lazy(() => import('./simulations/KineticsSim'))
+const EquilibriumSim = lazy(() => import('./simulations/EquilibriumSim'))
+const OrganicSim = lazy(() => import('./simulations/OrganicSim'))
+const SpectroscopySim = lazy(() => import('./simulations/SpectroscopySim'))
 
 // ============================================================
 // Formula Card
@@ -90,6 +92,7 @@ const ConceptCard = ({ concept, color, index }) => {
     >
       <button
         onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
         style={{
           width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
           padding: '0.65rem 0.9rem', background: 'transparent', border: 'none', cursor: 'pointer',
@@ -140,7 +143,25 @@ const ConstantsPanel = ({ constants, color }) => {
 // ============================================================
 // Simulation Switcher
 // ============================================================
-export const SimulationPanel = ({ simulationType, color, topic }) => {
+const SimFallback = () => (
+  <div style={{ padding: '2rem', textAlign: 'center', opacity: 0.6, fontSize: '0.85rem' }}>Loading simulation…</div>
+)
+
+export const SimulationPanel = (props) => (
+  <Suspense fallback={<SimFallback />}>
+    <SimulationSwitch {...props} />
+  </Suspense>
+)
+
+// Sims build translucent colours by appending hex alpha (color + '55'), which needs #rrggbb
+const normalizeHex = (c) => {
+  if (typeof c !== 'string') return '#00d4ff'
+  const m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c)
+  return m ? `#${m[1]}${m[1]}${m[2]}${m[2]}${m[3]}${m[3]}` : c
+}
+
+const SimulationSwitch = ({ simulationType, color: rawColor, topic }) => {
+  const color = normalizeHex(rawColor)
   switch (simulationType) {
     case 'projectile': return <ProjectileSim color={color} />
     case 'forces': return <ForcesSim color={color} />
@@ -185,12 +206,7 @@ export const SimulationPanel = ({ simulationType, color, topic }) => {
     case 'biochem': return <OrganicSim color={color} />
     // nuclear is already handled by NuclearSim from Physics!
     case 'nuclear-chem': return <NuclearSim color={color} />
-    case 'spectroscopy': return (
-        <div style={{ padding: '2rem', textAlign: 'center', opacity: 0.5, fontSize: '0.85rem', border: `1px dashed ${color}40`, borderRadius: 10 }}>
-          <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🌈</div>
-          Interactive spectroscopy analysis for <strong>{topic?.title}</strong>
-        </div>
-      )
+    case 'spectroscopy': return <SpectroscopySim color={color} />
     default:
       return (
         <div style={{ padding: '2rem', textAlign: 'center', opacity: 0.5, fontSize: '0.85rem', border: `1px dashed ${color}40`, borderRadius: 10 }}>
@@ -208,21 +224,19 @@ export const SimulationPanel = ({ simulationType, color, topic }) => {
 const ScienceTopicViewer = ({ topic, color }) => {
   const [tab, setTab] = useState('formulas')
 
+  // Placeholder constants ("Varies") carry no information, so they don't earn a tab
+  const constants = (topic?.constants || []).filter(c => c.value !== 'Varies')
+  const isMobile = useIsMobile()
+
   const tabs = [
     ...(topic?.formulas?.length ? [{ id: 'formulas', label: '📐 Formulas', count: topic.formulas.length }] : []),
     ...(topic?.concepts?.length ? [{ id: 'concepts', label: '💡 Concepts', count: topic.concepts.length }] : []),
-    ...(topic?.applications?.length ? [{ id: 'applications', label: '🌍 Applications', count: topic.applications.length }] : []),
-    ...(topic?.examples?.length ? [{ id: 'examples', label: '📝 Examples', count: topic.examples.length }] : []),
+    // Phones get the essentials only: formulas, concepts and the simulation
+    ...(!isMobile && topic?.applications?.length ? [{ id: 'applications', label: '🌍 Applications', count: topic.applications.length }] : []),
+    ...(!isMobile && topic?.examples?.length ? [{ id: 'examples', label: '📝 Examples', count: topic.examples.length }] : []),
     ...(topic?.simulation ? [{ id: 'simulation', label: '🔬 Simulation' }] : []),
-    ...(topic?.constants?.length ? [{ id: 'constants', label: '🔢 Constants', count: topic.constants.length }] : []),
+    ...(!isMobile && constants.length ? [{ id: 'constants', label: '🔢 Constants', count: constants.length }] : []),
   ];
-
-  // If the current tab doesn't exist in the new tabs list, fallback to the first available tab
-  React.useEffect(() => {
-    if (tabs.length > 0 && !tabs.find(t => t.id === tab)) {
-      setTab(tabs[0].id);
-    }
-  }, [topic, tab, tabs]);
 
   if (!topic) return (
     <div style={{ padding: '2rem', textAlign: 'center', opacity: 0.5 }}>
@@ -230,7 +244,8 @@ const ScienceTopicViewer = ({ topic, color }) => {
     </div>
   )
 
-  const activeTabContent = tabs.find(t => t.id === tab) ? tab : (tabs.length > 0 ? tabs[0].id : null);
+  // Fall back to the first available tab when the selected one doesn't exist for this topic
+  const activeTabContent = tabs.some(t => t.id === tab) ? tab : (tabs[0]?.id ?? null)
 
   return (
     <div>
@@ -241,9 +256,9 @@ const ScienceTopicViewer = ({ topic, color }) => {
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '1rem', flexWrap: isMobile ? 'nowrap' : 'wrap', overflowX: isMobile ? 'auto' : undefined }}>
         {tabs.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)} style={{
+          <button key={t.id} onClick={() => setTab(t.id)} aria-pressed={activeTabContent === t.id} style={{
             padding: '0.35rem 0.85rem', borderRadius: 16, cursor: 'pointer', fontSize: '0.78rem',
             border: activeTabContent === t.id ? `1.5px solid ${color}` : '1px solid var(--border)',
             background: activeTabContent === t.id ? 'var(--bg)' : 'var(--panel)',
@@ -301,7 +316,7 @@ const ScienceTopicViewer = ({ topic, color }) => {
         )}
         {activeTabContent === 'constants' && (
           <motion.div key="constants" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <ConstantsPanel constants={topic.constants} color={color} />
+            <ConstantsPanel constants={constants} color={color} />
           </motion.div>
         )}
       </AnimatePresence>

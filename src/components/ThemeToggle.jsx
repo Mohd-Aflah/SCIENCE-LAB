@@ -37,7 +37,7 @@ const ThemeToggle = () => {
       <button
         className="btn"
         onClick={toggleTheme}
-        title={`Current theme: ${theme}. Click to cycle through themes.`}
+        title={`Theme: ${theme} (Alt+T to cycle)`}
         aria-label={`Switch theme. Current: ${theme}`}
       >
         {getThemeIcon()}

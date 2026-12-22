@@ -2,9 +2,9 @@ name: Science Lab — CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "Prod-branch", "Working-branch" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "Prod-branch", "Working-branch" ]
 
 jobs:
   lint-and-build:

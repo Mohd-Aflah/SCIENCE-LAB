@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import ScientificCalculator from '../components/calculator/ScientificCalculator'
+import UnitConverter from '../components/calculator/UnitConverter'
 
 const menuItems = [
   {
@@ -32,10 +33,18 @@ const menuItems = [
     icon: '🧪',
     tags: ['Molecules', 'Elements', 'Bonds'],
   },
+  {
+    path: '/periodic-table',
+    title: 'Periodic Table',
+    description: 'All 118 elements with atomic masses, electron configurations, oxidation states, and category filters.',
+    icon: '🧬',
+    tags: ['Elements', 'Configs', 'Search'],
+  },
 ]
 
 const Home = () => {
   const [showCalculator, setShowCalculator] = useState(false)
+  const [showConverter, setShowConverter] = useState(false)
 
   return (
     <main className="home-page">
@@ -44,10 +53,11 @@ const Home = () => {
           <img src="/science-lab.svg" alt="" />
           <span>Science Lab</span>
         </Link>
-        <nav className="home-nav" aria-label="Main sections" style={{ paddingRight: '140px' }}>
+        <nav className="home-nav" aria-label="Main sections">
           <Link className="btn" to="/physics">Physics</Link>
           <Link className="btn" to="/chemistry">Chemistry</Link>
           <Link className="btn" to="/sandbox">Sandbox</Link>
+          <Link className="btn" to="/periodic-table">Elements</Link>
         </nav>
       </header>
 
@@ -62,6 +72,7 @@ const Home = () => {
             <Link className="btn btn-primary" to="/sandbox">Physics Sandbox</Link>
             <Link className="btn btn-success" to="/chemistry-sandbox">Chemistry Sandbox</Link>
             <button className="btn" onClick={() => setShowCalculator(true)}>Scientific Calculator</button>
+            <button className="btn" onClick={() => setShowConverter(true)}>Unit Converter</button>
           </div>
         </motion.div>
 
@@ -123,6 +134,19 @@ const Home = () => {
             onClick={() => setShowCalculator(false)}
           >
             <ScientificCalculator color="#0f766e" onClose={() => setShowCalculator(false)} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showConverter && (
+          <motion.div
+            className="modal-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowConverter(false)}
+          >
+            <UnitConverter color="#0f766e" onClose={() => setShowConverter(false)} />
           </motion.div>
         )}
       </AnimatePresence>

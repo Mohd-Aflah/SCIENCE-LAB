@@ -1,4 +1,23 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
+import { setupCanvas, canvasStyle, font } from './canvasUtils'
+
+const W = 460
+const H = 260
+
+// Screen scale candidates (metres per pixel on the screen). The largest one that keeps the
+// fringe spacing ≥ MIN_FRINGE_PX is used, so the pattern never aliases into sub-pixel fringes.
+const SCALES = [0.002, 0.001, 0.0005, 0.0002, 0.0001, 0.00005, 0.00002]
+const MIN_FRINGE_PX = 14
+
+const nmToColor = (nm) => {
+  if (nm < 380) return '#7700ff'
+  if (nm < 440) return `rgb(${Math.floor(255 * (440 - nm) / 60)}, 0, 255)`
+  if (nm < 490) return `rgb(0, ${Math.floor(255 * (nm - 440) / 50)}, 255)`
+  if (nm < 510) return `rgb(0, 255, ${Math.floor(255 * (510 - nm) / 20)})`
+  if (nm < 580) return `rgb(${Math.floor(255 * (nm - 510) / 70)}, 255, 0)`
+  if (nm < 645) return `rgb(255, ${Math.floor(255 * (645 - nm) / 65)}, 0)`
+  return 'rgb(255, 0, 0)'
+}
 
 const InterferenceSim = ({ color = '#00d4ff' }) => {
   const canvasRef = useRef(null)
@@ -7,21 +26,11 @@ const InterferenceSim = ({ color = '#00d4ff' }) => {
   const [slitDist, setSlitDist] = useState(0.1)
   const [screenDist, setScreenDist] = useState(2)
 
-  const nmToColor = (nm) => {
-    if (nm < 380) return '#7700ff'
-    if (nm < 440) return `rgb(${Math.floor(255 * (440 - nm) / 60)}, 0, 255)`
-    if (nm < 490) return `rgb(0, ${Math.floor(255 * (nm - 440) / 50)}, 255)`
-    if (nm < 510) return `rgb(0, 255, ${Math.floor(255 * (510 - nm) / 20)})`
-    if (nm < 580) return `rgb(${Math.floor(255 * (nm - 510) / 70)}, 255, 0)`
-    if (nm < 645) return `rgb(255, ${Math.floor(255 * (645 - nm) / 65)}, 0)`
-    return `rgb(255, 0, 0)`
-  }
-
-  const draw = useCallback(() => {
+  useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    const w = canvas.width, h = canvas.height
+    const ctx = setupCanvas(canvas, W, H)
+    const w = W, h = H
 
     ctx.clearRect(0, 0, w, h)
     ctx.fillStyle = 'rgba(0,0,0,0.5)'
@@ -44,115 +53,119 @@ const InterferenceSim = ({ color = '#00d4ff' }) => {
     ctx.fill()
     ctx.shadowBlur = 0
 
-    // Barrier with slits
-    const slitSep = slitDist * 400 // visual
+    // Barrier with slits (schematic separation)
+    const slitSep = slitDist * 400
+    const s1 = centerY - slitSep / 2, s2 = centerY + slitSep / 2
     ctx.fillStyle = '#334155'
-    ctx.fillRect(slitX - 3, 0, 6, centerY - slitSep / 2 - 4)
-    ctx.fillRect(slitX - 3, centerY - slitSep / 2 + 4, 6, slitSep - 8)
-    ctx.fillRect(slitX - 3, centerY + slitSep / 2 + 4, 6, h - centerY - slitSep / 2)
+    ctx.fillRect(slitX - 3, 0, 6, s1 - 4)
+    ctx.fillRect(slitX - 3, s1 + 4, 6, slitSep - 8)
+    ctx.fillRect(slitX - 3, s2 + 4, 6, h - s2 - 4)
 
     // Slit markers
     ctx.fillStyle = lightColor
-    ctx.fillRect(slitX - 2, centerY - slitSep / 2 - 4, 4, 8)
-    ctx.fillRect(slitX - 2, centerY + slitSep / 2 - 4, 4, 8)
+    ctx.fillRect(slitX - 2, s1 - 4, 4, 8)
+    ctx.fillRect(slitX - 2, s2 - 4, 4, 8)
 
     // Labels
     ctx.fillStyle = '#94a3b8'
-    ctx.font = '8px Inter'
+    ctx.font = font(10)
     ctx.textAlign = 'center'
     ctx.fillText('Source', sourceX, centerY + 20)
     ctx.fillText('Slits', slitX, 12)
-    ctx.fillText('Screen', screenX, 12)
+    ctx.fillText('Screen', screenX + 15, 12)
 
-    // Wave fronts from slits to screen
-    const numRays = 12
-    for (let i = -numRays; i <= numRays; i++) {
-      const screenY = centerY + i * 12
-      const d1 = Math.sqrt((screenX - slitX) ** 2 + (screenY - (centerY - slitSep / 2)) ** 2)
-      const d2 = Math.sqrt((screenX - slitX) ** 2 + (screenY - (centerY + slitSep / 2)) ** 2)
-      const pathDiff = Math.abs(d2 - d1)
-      const lambdaPx = (wavelength / 600) * 20
-      const phase = (pathDiff / lambdaPx) * Math.PI * 2
-      const intensity = Math.cos(phase / 2) ** 2
-
-      ctx.strokeStyle = lightColor + Math.floor(intensity * 40).toString(16).padStart(2, '0')
-      ctx.lineWidth = 0.5
-      // Ray from slit 1
-      ctx.beginPath()
-      ctx.moveTo(slitX, centerY - slitSep / 2)
-      ctx.lineTo(screenX, screenY)
-      ctx.stroke()
-      // Ray from slit 2
-      ctx.beginPath()
-      ctx.moveTo(slitX, centerY + slitSep / 2)
-      ctx.lineTo(screenX, screenY)
-      ctx.stroke()
-    }
-
-    // Interference pattern on screen
+    // Interference pattern on the screen: I = cos²(π d sinθ / λ), sinθ = y/√(y² + D²)
     const lambda = wavelength * 1e-9
     const d = slitDist * 1e-3
     const D = screenDist
+    const fringeSpacing = lambda * D / d // small-angle Δy = λD/d (m)
+    const mPerPx = SCALES.find(sc => fringeSpacing / sc >= MIN_FRINGE_PX) ?? SCALES[SCALES.length - 1]
+    const top = 20, bottom = h - 20
+    const intensity = new Float32Array(bottom - top)
+    for (let py = top; py < bottom; py++) {
+      const y = (py - centerY) * mPerPx
+      const sinTheta = y / Math.hypot(y, D)
+      intensity[py - top] = Math.cos((Math.PI * d * sinTheta) / lambda) ** 2
+    }
+
+    // Rays from both slits to points on the screen, brightness ∝ the intensity there
+    const numRays = 12
+    ctx.strokeStyle = lightColor
+    ctx.lineWidth = 0.5
+    for (let i = -numRays; i <= numRays; i++) {
+      const screenY = centerY + i * 8
+      const k = Math.round(screenY) - top
+      if (k < 0 || k >= intensity.length) continue
+      ctx.globalAlpha = intensity[k] * 0.3
+      ctx.beginPath()
+      ctx.moveTo(slitX, s1)
+      ctx.lineTo(screenX, screenY)
+      ctx.moveTo(slitX, s2)
+      ctx.lineTo(screenX, screenY)
+      ctx.stroke()
+    }
+    ctx.globalAlpha = 1
 
     ctx.fillStyle = '#111'
-    ctx.fillRect(screenX - 5, 20, 40, h - 40)
-
-    for (let py = 20; py < h - 20; py++) {
-      const y = (py - centerY) * 0.0005 / D
-      const sinTheta = y
-      const pathDiff = d * sinTheta
-      const phase = (2 * Math.PI * pathDiff) / lambda
-      const intensity = Math.cos(phase / 2) ** 2
-
-      ctx.fillStyle = lightColor
-      ctx.globalAlpha = intensity * 0.9
-      ctx.fillRect(screenX - 3, py, 35, 1)
+    ctx.fillRect(screenX - 5, top, 40, bottom - top)
+    ctx.fillStyle = lightColor
+    for (let i = 0; i < intensity.length; i++) {
+      ctx.globalAlpha = intensity[i] * 0.9
+      ctx.fillRect(screenX - 3, top + i, 35, 1)
     }
     ctx.globalAlpha = 1
 
     // Intensity graph overlay
-    ctx.strokeStyle = '#ffffff44'
+    ctx.strokeStyle = '#ffffff66'
     ctx.lineWidth = 1
     ctx.beginPath()
-    for (let py = 20; py < h - 20; py++) {
-      const y = (py - centerY) * 0.0005 / D
-      const sinTheta = y
-      const pathDiff = d * sinTheta
-      const phase = (2 * Math.PI * pathDiff) / lambda
-      const intensity = Math.cos(phase / 2) ** 2
-      const gx = screenX + 5 + intensity * 25
-      if (py === 20) ctx.moveTo(gx, py)
-      else ctx.lineTo(gx, py)
+    for (let i = 0; i < intensity.length; i++) {
+      const gx = screenX + 5 + intensity[i] * 25
+      if (i === 0) ctx.moveTo(gx, top + i)
+      else ctx.lineTo(gx, top + i)
     }
     ctx.stroke()
 
-    // Fringe spacing
-    const fringeSpacing = (lambda * D * 1000) / d // in mm
     ctx.fillStyle = '#e2e8f0'
-    ctx.font = '11px Inter'
+    ctx.font = font(11)
     ctx.textAlign = 'left'
     ctx.fillText(`d·sin(θ) = mλ`, 10, 20)
     ctx.fillText(`λ = ${wavelength} nm`, 10, 36)
-    ctx.fillText(`d = ${slitDist} mm`, 10, 52)
-    ctx.fillText(`Fringe spacing ≈ ${fringeSpacing.toFixed(2)} mm`, 10, 68)
+    ctx.fillText(`d = ${slitDist} mm, D = ${screenDist} m`, 10, 52)
+    ctx.fillText(`Fringe spacing Δy = λD/d ≈ ${(fringeSpacing * 1000).toFixed(2)} mm`, 10, 68)
+    ctx.fillStyle = '#64748b'
+    ctx.font = font(10)
+    ctx.fillText(`Screen scale: 10 px = ${(mPerPx * 10 * 1000).toFixed(1)} mm (slits not to scale)`, 10, h - 8)
 
-    // Order labels
-    ctx.font = '8px Inter'
+    // Order labels at the exact maxima: sinθ_m = mλ/d, y_m = D·tanθ_m
     ctx.textAlign = 'right'
-    ctx.fillStyle = '#94a3b8'
-    ctx.fillText('m=0', screenX - 8, centerY + 3)
-    const firstOrderY = (lambda * D) / d * 2000
-    if (firstOrderY < h / 2 - 20) {
-      ctx.fillText('m=1', screenX - 8, centerY - firstOrderY + 3)
-      ctx.fillText('m=-1', screenX - 8, centerY + firstOrderY + 3)
+    ctx.textBaseline = 'middle'
+    for (let m = -2; m <= 2; m++) {
+      const sinM = m * lambda / d
+      if (Math.abs(sinM) >= 1) continue
+      const yM = D * sinM / Math.sqrt(1 - sinM * sinM)
+      const py = centerY - yM / mPerPx // +m above the axis
+      if (py < top + 6 || py > bottom - 6) continue
+      // Tick from the label to the bright fringe
+      ctx.strokeStyle = '#94a3b8'
+      ctx.beginPath()
+      ctx.moveTo(screenX - 9, py)
+      ctx.lineTo(screenX - 4, py)
+      ctx.stroke()
+      ctx.font = font(10, m === 0 ? 'bold' : '')
+      const label = m === 0 ? 'm = 0' : `m = ${m > 0 ? '+' : '−'}${Math.abs(m)}  (${(Math.abs(yM) * 1000).toFixed(1)} mm)`
+      const tw = ctx.measureText(label).width
+      ctx.fillStyle = 'rgba(0,0,0,0.65)'
+      ctx.fillRect(screenX - 14 - tw, py - 6, tw + 4, 12)
+      ctx.fillStyle = m === 0 ? '#e2e8f0' : '#cbd5e1'
+      ctx.fillText(label, screenX - 12, py)
     }
-  }, [wavelength, slitDist, screenDist, color])
-
-  useEffect(() => { draw() }, [draw])
+    ctx.textBaseline = 'alphabetic'
+  }, [wavelength, slitDist, screenDist])
 
   return (
     <div>
-      <canvas ref={canvasRef} width={460} height={260} style={{ width: '100%', height: 'auto', borderRadius: 8 }} />
+      <canvas ref={canvasRef} style={canvasStyle(W, H)} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem', marginTop: '0.5rem' }}>
         <div>
           <label style={{ fontSize: '0.72rem', color, display: 'block' }}>λ: {wavelength} nm</label>

@@ -17,15 +17,26 @@
     <meta property="og:image" content="https://lab.aflah.xyz/science-lab.svg" />
 
     <!-- Twitter -->
-    <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content="https://lab.aflah.xyz" />
-    <meta property="twitter:title" content="Science Lab | Interactive Physics & Chemistry" />
-    <meta property="twitter:description" content="Interactive physics and chemistry reference labs, simulations, calculators, and STEM sandboxes by Mohd-Aflah." />
-    <meta property="twitter:image" content="https://lab.aflah.xyz/science-lab.svg" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:url" content="https://lab.aflah.xyz" />
+    <meta name="twitter:title" content="Science Lab | Interactive Physics & Chemistry" />
+    <meta name="twitter:description" content="Interactive physics and chemistry reference labs, simulations, calculators, and STEM sandboxes by Mohd-Aflah." />
+    <meta name="twitter:image" content="https://lab.aflah.xyz/science-lab.svg" />
 
     <meta name="theme-color" content="#0f766e" />
     <link rel="canonical" href="https://lab.aflah.xyz" />
-    <title>Science Lab | Interactive Physics & Chemistry</title>
+    <title>Science Lab | Interactive Physics &amp; Chemistry</title>
+    <!-- Apply saved theme before first paint to avoid a light/dark flash -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('sciencelab:theme');
+          if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          document.documentElement.setAttribute('data-theme', t);
+          document.documentElement.style.colorScheme = t;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

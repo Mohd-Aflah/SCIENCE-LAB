@@ -1,7 +1,7 @@
 {
   "name": "science-lab",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Science Lab — Interactive Physics & Chemistry Learning Platform by Mohd-Aflah",
   "scripts": {

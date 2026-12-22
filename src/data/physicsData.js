@@ -57,7 +57,7 @@ export const physicsCategories = [
         concepts: [
           { title: 'Inertia', body: 'Mass is a measure of inertia - resistance to acceleration. Larger mass requires more force for same acceleration.' },
           { title: 'Free Body Diagrams', body: 'Identify all forces on an object: weight (down), normal (perpendicular to surface), friction (opposing motion), tension, applied forces.' },
-          { title: 'Static vs Kinetic Friction', body: 'Static friction (μₛ) prevents motion; kinetic friction (μₖ) opposes sliding. Always μₛ > μₖ. Friction acts along the surface.' },
+          { title: 'Static vs Kinetic Friction', body: 'Static friction (μₛ) prevents motion; kinetic friction (μₖ) opposes sliding. Generally μₛ > μₖ. Friction acts along the surface.' },
           { title: "Atwood's Machine", body: 'Two masses over a pulley: a = (m₁-m₂)g/(m₁+m₂). Tension T = 2m₁m₂g/(m₁+m₂). Classic lab for measuring g.' },
         ],
         applications: [
@@ -114,7 +114,7 @@ export const physicsCategories = [
           { name: 'Momentum', eq: 'p = mv', desc: 'Mass times velocity (vector quantity)' },
           { name: 'Impulse', eq: 'J = FΔt = Δp', desc: 'Change in momentum equals impulse' },
           { name: 'Conservation', eq: 'Σpᵢ = Σpf', desc: 'Total momentum conserved (no external forces)' },
-          { name: 'Elastic Collision', eq: 'v₁f = (m₁-m₂)v₁ᵢ/(m₁+m₂)', desc: 'Final velocity in elastic collision' },
+          { name: 'Elastic Collision', eq: 'v₁f = (m₁-m₂)v₁ᵢ/(m₁+m₂)', desc: 'Final velocity in 1D elastic collision (m₂ initially at rest)' },
           { name: 'Inelastic', eq: 'v_f = (m₁v₁+m₂v₂)/(m₁+m₂)', desc: 'Common velocity after perfectly inelastic collision' },
           { name: 'Coefficient of Restitution', eq: 'e = |v_rel after|/|v_rel before|', desc: 'e=1 elastic, e=0 perfectly inelastic' },
         ],
@@ -186,7 +186,7 @@ export const physicsCategories = [
           { title: 'Damping Types', body: 'Underdamped: oscillates with decreasing amplitude. Critically damped: returns to equilibrium fastest without oscillating. Overdamped: slow return, no oscillation.' },
         ],
         applications: [
-          { title: 'Clock Mechanisms', body: 'Grandfather clocks use simple pendulums. Because the period T = 2π√(L/g) depends only on length and gravity, it provides a highly stable timekeeping mechanism regardless of swing amplitude.' },
+          { title: 'Clock Mechanisms', body: 'Grandfather clocks use simple pendulums. Because the period T = 2π√(L/g) depends only on length and gravity, it provides a highly stable timekeeping mechanism for small swing amplitudes.' },
           { title: 'Seismometers', body: 'Instruments used to measure earthquakes rely on a damped mass-spring oscillator. When the ground shakes, the mass tends to stay still due to inertia, allowing the displacement to be recorded.' }
         ],
         examples: [
@@ -507,7 +507,7 @@ export const physicsCategories = [
           }
         ],
         simulation: 'magnetism',
-        constants: [{ symbol: 'μ₀', value: '4π×10⁻⁷ T·m/A', name: 'Permeability of free space' }],
+        constants: [{ symbol: 'μ₀', value: '1.2566×10⁻⁶ T·m/A (≈ 4π×10⁻⁷)', name: 'Permeability of free space' }],
       },
     ],
   },
@@ -660,7 +660,7 @@ export const physicsCategories = [
           }
         ],
         simulation: 'stars',
-        constants: [{ symbol: 'L☉', value: '3.846×10²⁶ W', name: 'Luminosity of Sun' }, { symbol: 'M☉', value: '1.989×10³⁰ kg', name: 'Mass of Sun' }],
+        constants: [{ symbol: 'L☉', value: '3.828×10²⁶ W', name: 'Luminosity of Sun' }, { symbol: 'M☉', value: '1.989×10³⁰ kg', name: 'Mass of Sun' }],
       },
       {
         id: 'cosmology',
@@ -671,7 +671,7 @@ export const physicsCategories = [
           { name: 'Friedmann Equation', eq: '(ȧ/a)² = H² = 8πGρ/3 - kc²/a²', desc: 'Expansion of the universe' },
           { name: 'Critical Density', eq: 'ρ_c = 3H₀²/(8πG)', desc: 'Density for flat universe' },
           { name: 'CMB Temperature', eq: 'T_CMB = 2.725 K', desc: 'Cosmic Microwave Background temperature' },
-          { name: 'Age of Universe', eq: 't₀ ≈ 1/H₀ ≈ 13.8 Gyr', desc: 'Age from Hubble constant' },
+          { name: 'Age of Universe', eq: 't₀ ≈ 1/H₀ ≈ 14.5 Gyr (ΛCDM: 13.8 Gyr)', desc: 'Hubble time approximates the age; ΛCDM fit gives 13.8 Gyr' },
         ],
         concepts: [
           { title: 'Big Bang Timeline', body: 't=0: Singularity. 10⁻⁴³s: Planck epoch. 10⁻³⁵s: Inflation (rapid expansion). 10⁻⁶s: Quark-hadron transition. 3 min: Nucleosynthesis (H+He). 380,000 yr: Recombination (CMB). 200 Myr: First stars.' },
@@ -691,7 +691,7 @@ export const physicsCategories = [
           }
         ],
         simulation: 'universe',
-        constants: [{ symbol: 'H₀', value: '67.4 km/s/Mpc', name: 'Hubble constant' }, { symbol: 'ρ_c', value: '9.47×10⁻²⁷ kg/m³', name: 'Critical density' }],
+        constants: [{ symbol: 'H₀', value: '67.4 km/s/Mpc', name: 'Hubble constant' }, { symbol: 'ρ_c', value: '8.53×10⁻²⁷ kg/m³', name: 'Critical density' }],
       },
     ],
   },
@@ -732,7 +732,7 @@ export const physicsCategories = [
           }
         ],
         simulation: 'optics',
-        constants: [{ symbol: 'c', value: '3×10⁸ m/s', name: 'Speed of light in vacuum' }],
+        constants: [{ symbol: 'c', value: '2.998×10⁸ m/s', name: 'Speed of light in vacuum' }],
       },
       {
         id: 'wave-optics',
@@ -742,7 +742,7 @@ export const physicsCategories = [
           { name: 'Double Slit', eq: 'd sin(θ) = mλ (bright)', desc: 'Young\'s double slit maxima' },
           { name: 'Single Slit', eq: 'a sin(θ) = mλ (dark)', desc: 'Single slit diffraction minima' },
           { name: 'Diffraction Grating', eq: 'd sin(θ) = mλ', desc: 'Grating equation (d = slit spacing)' },
-          { name: 'Thin Film', eq: '2nt = mλ (constructive)', desc: 'Thin film interference (reflected rays)' },
+          { name: 'Thin Film', eq: '2nt = (m + ½)λ (constructive)', desc: 'Thin film in air, reflected rays (one π phase shift)' },
           { name: 'Rayleigh Criterion', eq: 'θ_min = 1.22λ/D', desc: 'Angular resolution limit' },
           { name: 'Brewster\'s Angle', eq: 'tan(θ_B) = n₂/n₁', desc: 'Angle for complete polarization by reflection' },
         ],
@@ -819,8 +819,8 @@ export const physicsConstants = [
   { symbol: 'mp', value: '1.673×10⁻²⁷ kg', name: 'Proton mass' },
   { symbol: 'N_A', value: '6.022×10²³ mol⁻¹', name: 'Avogadro constant' },
   { symbol: 'ε₀', value: '8.854×10⁻¹² F/m', name: 'Permittivity of free space' },
-  { symbol: 'μ₀', value: '4π×10⁻⁷ T·m/A', name: 'Permeability of free space' },
-  { symbol: 'σ', value: '5.671×10⁻⁸ W/m²K⁴', name: 'Stefan-Boltzmann constant' },
+  { symbol: 'μ₀', value: '1.2566×10⁻⁶ N/A² (≈ 4π×10⁻⁷)', name: 'Permeability of free space' },
+  { symbol: 'σ', value: '5.670×10⁻⁸ W/m²K⁴', name: 'Stefan-Boltzmann constant' },
   { symbol: 'R', value: '8.314 J/mol·K', name: 'Universal gas constant' },
   { symbol: 'α', value: '1/137.036', name: 'Fine structure constant' },
   { symbol: 'g', value: '9.807 m/s²', name: 'Standard gravity' },

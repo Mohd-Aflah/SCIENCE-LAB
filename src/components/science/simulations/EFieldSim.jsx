@@ -1,4 +1,88 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
+import { setupCanvas, canvasStyle, font, pointerToCanvas } from './canvasUtils'
+
+const CHARGE_R = 12
+const GRID = 25
+const W = 460, H = 250
+
+const renderField = (ctx, charges, selected, color) => {
+  const w = W, h = H
+
+  ctx.clearRect(0, 0, w, h)
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'
+  ctx.fillRect(0, 0, w, h)
+  ctx.strokeStyle = `${color}22`
+  ctx.lineWidth = 1
+  ctx.strokeRect(0.5, 0.5, w - 1, h - 1)
+
+  // Field vectors (Coulomb: E ∝ q/r², directed away from + charges)
+  for (let x = GRID / 2; x < w; x += GRID) {
+    for (let y = GRID / 2; y < h; y += GRID) {
+      let Ex = 0, Ey = 0
+      for (const c of charges) {
+        const dx = x - c.x
+        const dy = y - c.y
+        const r2 = dx * dx + dy * dy
+        if (r2 < 100) continue // avoid the singularity
+        const r = Math.sqrt(r2)
+        const E = c.q / r2
+        Ex += E * (dx / r)
+        Ey += E * (dy / r)
+      }
+
+      const Emag = Math.sqrt(Ex * Ex + Ey * Ey)
+      if (Emag > 0.0001) {
+        // Fixed-length arrows centred on the grid point; brightness encodes |E| (log scale)
+        const len = 16
+        const alpha = Math.min(1, Math.max(0.12, 0.25 * Math.log10(Emag * 1e6)))
+        const ux = Ex / Emag, uy = Ey / Emag
+        const sx = x - ux * len / 2, sy = y - uy * len / 2
+        const tx = x + ux * len / 2, ty = y + uy * len / 2
+
+        ctx.strokeStyle = `rgba(255,255,255,${alpha * 0.75})`
+        ctx.beginPath()
+        ctx.moveTo(sx, sy)
+        ctx.lineTo(tx, ty)
+        ctx.stroke()
+
+        // arrowhead
+        ctx.fillStyle = `rgba(255,255,255,${alpha * 0.9})`
+        ctx.beginPath()
+        ctx.moveTo(tx, ty)
+        ctx.lineTo(tx - 5 * ux + 3 * uy, ty - 5 * uy - 3 * ux)
+        ctx.lineTo(tx - 5 * ux - 3 * uy, ty - 5 * uy + 3 * ux)
+        ctx.closePath()
+        ctx.fill()
+      }
+    }
+  }
+
+  // Charges
+  ctx.font = font(14, 'bold')
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  charges.forEach((c, i) => {
+    ctx.beginPath()
+    ctx.arc(c.x, c.y, CHARGE_R, 0, Math.PI * 2)
+    ctx.fillStyle = c.q > 0 ? '#ef4444' : '#3b82f6'
+    if (selected === i) {
+      ctx.shadowColor = '#fff'
+      ctx.shadowBlur = 15
+    }
+    ctx.fill()
+    ctx.shadowBlur = 0
+
+    ctx.fillStyle = '#fff'
+    ctx.fillText(c.q > 0 ? '+' : '−', c.x, c.y + 1)
+  })
+  ctx.textBaseline = 'alphabetic'
+
+  // Legend
+  ctx.font = font(10)
+  ctx.fillStyle = '#94a3b8'
+  ctx.textAlign = 'right'
+  ctx.fillText('Arrows: direction of E (+ → −); brighter = stronger |E| ∝ q/r²', w - 8, h - 8)
+}
 
 const EFieldSim = ({ color = '#ffd93d' }) => {
   const canvasRef = useRef(null)
@@ -8,135 +92,71 @@ const EFieldSim = ({ color = '#ffd93d' }) => {
   ])
   const [selectedCharge, setSelectedCharge] = useState(null)
 
-  const draw = useCallback(() => {
+  useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    const w = canvas.width, h = canvas.height
-    
-    ctx.clearRect(0, 0, w, h)
-    ctx.fillStyle = 'rgba(0,0,0,0.4)'
-    ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = `${color}22`
-    ctx.strokeRect(0.5, 0.5, w - 1, h - 1)
+    renderField(setupCanvas(canvas, W, H), charges, selectedCharge, color)
+  }, [charges, selectedCharge, color])
 
-    // Draw field vectors
-    const res = 25
-    for (let x = 0; x < w; x += res) {
-      for (let y = 0; y < h; y += res) {
-        let Ex = 0, Ey = 0
-        
-        charges.forEach(c => {
-          const dx = x - c.x
-          const dy = y - c.y
-          const r2 = dx*dx + dy*dy
-          if (r2 < 100) return // avoid infinity
-          
-          const E = c.q / r2
-          const r = Math.sqrt(r2)
-          Ex += E * (dx / r)
-          Ey += E * (dy / r)
-        })
-        
-        const Emag = Math.sqrt(Ex*Ex + Ey*Ey)
-        if (Emag > 0.0001) {
-          const len = Math.min(15, Emag * 100000) // scale vector length
-          const alpha = Math.min(1, Emag * 50000)
-          
-          ctx.strokeStyle = `rgba(255,255,255,${alpha * 0.5})`
-          ctx.beginPath()
-          ctx.moveTo(x, y)
-          ctx.lineTo(x + (Ex/Emag)*len, y + (Ey/Emag)*len)
-          ctx.stroke()
-          
-          // arrowhead
-          ctx.fillStyle = `rgba(255,255,255,${alpha * 0.7})`
-          ctx.beginPath()
-          ctx.arc(x + (Ex/Emag)*len, y + (Ey/Emag)*len, 1.5, 0, Math.PI*2)
-          ctx.fill()
-        }
-      }
+  // Pointer position in logical canvas coordinates, clamped to the canvas
+  const toCanvas = e => {
+    const { x, y } = pointerToCanvas(e, canvasRef.current, W, H)
+    return {
+      x: Math.min(Math.max(x, CHARGE_R), W - CHARGE_R),
+      y: Math.min(Math.max(y, CHARGE_R), H - CHARGE_R),
     }
-
-    // Draw charges
-    charges.forEach((c, i) => {
-      ctx.beginPath()
-      ctx.arc(c.x, c.y, 12, 0, Math.PI * 2)
-      ctx.fillStyle = c.q > 0 ? '#ef4444' : '#3b82f6'
-      
-      if (selectedCharge === i) {
-        ctx.shadowColor = '#fff'
-        ctx.shadowBlur = 15
-      }
-      
-      ctx.fill()
-      ctx.shadowBlur = 0
-      
-      ctx.fillStyle = '#fff'
-      ctx.font = '12px bold Inter'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(c.q > 0 ? '+' : '-', c.x, c.y + 1)
-    })
-    
-  }, [charges, selectedCharge])
-
-  useEffect(() => { draw() }, [draw])
-
-  const handleMouseDown = (e) => {
-    const rect = canvasRef.current.getBoundingClientRect()
-    // adjust for scaling if css width != canvas width
-    const scaleX = canvasRef.current.width / rect.width
-    const scaleY = canvasRef.current.height / rect.height
-    
-    const x = (e.clientX - rect.left) * scaleX
-    const y = (e.clientY - rect.top) * scaleY
-    
-    const clicked = charges.findIndex(c => Math.hypot(c.x - x, c.y - y) < 20)
-    if (clicked !== -1) setSelectedCharge(clicked)
   }
 
-  const handleMouseMove = (e) => {
+  const handlePointerDown = e => {
+    const { x, y } = toCanvas(e)
+    // Pick the top-most (last drawn) charge under the pointer
+    let clicked = -1
+    for (let i = charges.length - 1; i >= 0; i--) {
+      if (Math.hypot(charges[i].x - x, charges[i].y - y) < 20) { clicked = i; break }
+    }
+    if (clicked !== -1) {
+      setSelectedCharge(clicked)
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+    }
+  }
+
+  const handlePointerMove = e => {
     if (selectedCharge === null) return
-    const rect = canvasRef.current.getBoundingClientRect()
-    const scaleX = canvasRef.current.width / rect.width
-    const scaleY = canvasRef.current.height / rect.height
-    
-    const x = (e.clientX - rect.left) * scaleX
-    const y = (e.clientY - rect.top) * scaleY
-    
-    const newCharges = [...charges]
-    newCharges[selectedCharge] = { ...newCharges[selectedCharge], x, y }
-    setCharges(newCharges)
+    const { x, y } = toCanvas(e)
+    setCharges(cs => cs.map((c, i) => (i === selectedCharge ? { ...c, x, y } : c)))
   }
 
-  const handleMouseUp = () => setSelectedCharge(null)
+  const handlePointerUp = () => setSelectedCharge(null)
+
+  const addCharge = q => {
+    setCharges(cs => [...cs, { x: 50 + Math.random() * (W - 100), y: 50 + Math.random() * (H - 100), q }])
+  }
 
   return (
     <div>
       <div style={{ position: 'relative' }}>
-        <canvas 
-          ref={canvasRef} width={460} height={250} 
-          style={{ width: '100%', height: 'auto', borderRadius: 8, cursor: selectedCharge !== null ? 'grabbing' : 'grab' }} 
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
+        <canvas
+          ref={canvasRef}
+          style={canvasStyle(W, H, { cursor: selectedCharge !== null ? 'grabbing' : 'grab', touchAction: 'none' })}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
         />
         <div style={{ position: 'absolute', top: 10, left: 10, background: 'rgba(0,0,0,0.5)', padding: '4px 8px', borderRadius: 4, fontSize: '0.7rem', pointerEvents: 'none' }}>
           Drag charges to move them
         </div>
       </div>
       <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
-        <button onClick={() => setCharges([...charges, { x: Math.random()*300+50, y: Math.random()*150+50, q: 1 }])}
+        <button onClick={() => addCharge(1)}
           style={{ flex: 1, padding: '0.35rem', borderRadius: 16, border: 'none', background: 'rgba(239, 68, 68, 0.2)', color: '#ef4444', cursor: 'pointer', fontSize: '0.8rem' }}>
           + Add Positive
         </button>
-        <button onClick={() => setCharges([...charges, { x: Math.random()*300+50, y: Math.random()*150+50, q: -1 }])}
+        <button onClick={() => addCharge(-1)}
           style={{ flex: 1, padding: '0.35rem', borderRadius: 16, border: 'none', background: 'rgba(59, 130, 246, 0.2)', color: '#3b82f6', cursor: 'pointer', fontSize: '0.8rem' }}>
           - Add Negative
         </button>
-        <button onClick={() => setCharges([])}
+        <button onClick={() => { setSelectedCharge(null); setCharges([]) }}
           style={{ padding: '0.35rem 1rem', borderRadius: 16, border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: '#e2e8f0', cursor: 'pointer', fontSize: '0.8rem' }}>
           Clear
         </button>
